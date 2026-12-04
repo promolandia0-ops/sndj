@@ -109,6 +109,7 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
 .waiterio-order .com .order-info{margin-bottom:12px;background:white;padding:8px 10px;border-bottom:1px solid var(--line)}
 .waiterio-order .order-info p{margin:0;padding:4px 0;display:flex;justify-content:space-between;gap:4px}
 .waiterio-order .tabs{justify-content:flex-start}
+@media (prefers-reduced-motion: no-preference){button[data-a]:not(:disabled):active,a.btn:active{opacity:.86}}
 .order-categories{display:flex;flex:none;min-width:100%}
 .order-categories button{flex:0 0 106px;max-width:106px;overflow:hidden;text-overflow:ellipsis}
 .dlg:has(.pay-overview){background:var(--bg);align-items:flex-start;padding:72px 12px 16px;overflow:auto}
@@ -265,10 +266,30 @@ function totals(o){
 }
 function aggregate(items){const m=new Map();for(const i of items||[]){const u=i.price+(i.extra||0),k=i.name+'|'+u+'|'+(i.note||'');const x=m.get(k)||{name:i.name,note:i.note||'',qty:0,v:0};x.qty+=i.qty;x.v=r2(x.v+u*i.qty);m.set(k,x)}return[...m.values()]}
 function fail(e){const c=e&&e.code||'';toast(AUTHERR[c]||(c==='permission-denied'?'Sem permissão para isso. Fale com o gerente.':c==='resource-exhausted'?'Limite gratuito do dia atingido no Firebase.':'Não foi possível salvar. Tente de novo.'))}
-function go(v,t){if(v==='pedido'){back=view==='pedido'?back:view;cur=t;q='';cat='Todos';pane=ord(t)?'com':'menu'}else cur=null;view=v;if(v!=='pedido')LS.set('sndj-view',v);dClose();render();scrollTo(0,0)}
+function go(v,t){if(v==='pedido'){back=view==='pedido'?back:view;cur=t;q='';cat='Todos';pane=ord(t)?'com':'menu'}else cur=null;view=v;if(v!=='pedido')LS.set('sndj-view',v);dClose();render();scrollTo(0,0);animateScreen()}
 const loading=msg=>{app.dataset.v='';app.innerHTML=`<div class="center"><div class="card"><h1>SNDJ</h1><p class="mut">${msg||'Carregando o sistema…'}</p></div></div>`};
 
 /* ---------- desenho ---------- */
+const SNDJ_EASE='cubic-bezier(.2,.65,.3,1)';
+const sndjAnimations=new WeakMap();
+function sndjMotion(el,frames,duration){
+  if(!el||typeof el.animate!=='function'||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+  sndjAnimations.get(el)?.cancel();
+  const effect=el.animate(frames,{duration,easing:SNDJ_EASE});
+  sndjAnimations.set(el,effect);
+}
+function animateScreen(){
+  // Opacity does not reposition fixed buttons or block the next tap.
+  sndjMotion(app,[{opacity:.86},{opacity:1}],155);
+}
+function animateDialog(box){
+  const payPaper=box.querySelector('.pay-paper');
+  const surface=payPaper||box;
+  sndjMotion(surface,[{opacity:.82,translate:'0 5px'},{opacity:1,translate:'0 0'}],165);
+}
+function animateTap(button){
+  sndjMotion(button,[{scale:'.974',filter:'brightness(.94)'},{scale:'1',filter:'brightness(1)'}],125);
+}
 function shell(k,h){if(app.dataset.v!==k){app.dataset.v=k;app.innerHTML=h;return true}return false}
 function render(){
   document.body.classList.remove('waiterio-order','waiterio-mode');
@@ -985,9 +1006,9 @@ function vConta(){
 async function saveCfg(ch){try{await Dd('config/main').update(ch);return true}catch(e){fail(e);return false}}
 
 /* ---------- diálogo, aviso, som ---------- */
-function dOpen(h,kind='',keep){const fresh=!$('#dlg');dlgKind=kind;let d=$('#dlg');
+function dOpen(h,kind='',keep){const fresh=!$('#dlg'),changed=dlgKind!==kind;dlgKind=kind;let d=$('#dlg');
   if(!d){d=document.createElement('div');d.id='dlg';d.className='dlg';d.innerHTML='<div class="box" role="dialog" aria-modal="true"></div>';document.body.appendChild(d)}
-  const box=d.firstChild,st=box.scrollTop;box.innerHTML=h;if(keep)box.scrollTop=st;
+  const box=d.firstChild,st=box.scrollTop;box.innerHTML=h;if(keep)box.scrollTop=st;if(fresh||changed)animateDialog(box);
   if(fresh&&!keep){const f=box.querySelector('input:not([type=checkbox])');if(f)f.focus()}}
 function dClose(){dlgKind='';contaSig='';const d=$('#dlg');if(d)d.remove()}
 function ask(text,ok,fn){askFn=fn;dOpen(`<h2>${esc(text)}</h2><div class="acts" style="margin-top:16px"><button class="btn l" data-a="close">Voltar</button><button class="btn r" data-a="askok">${esc(ok)}</button></div>`)}
@@ -1002,6 +1023,7 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');
   if(!b){if(e.target.id==='dlg')dClose();return}
   const d=b.dataset,a=d.a;if(!a)return;
+  if(b.matches('button:not(:disabled), a[href]'))animateTap(b);
   switch(a){
   case'tab':{
     const t=cur,dest=d.v,returning=view==='pedido'&&restaurantProfile()&&carts[t]?.length;
