@@ -492,7 +492,17 @@ async function cancelItem(k){
   if(paidKeys(o).has(k))return toast('Esse item já foi pago. Remova o pagamento antes.');
   ask(`Cancelar ${x.qty} ${x.name}?`,'Cancelar item',async()=>{
     try{const items=o.items.filter(i=>i.k!==k);
-      if(!items.length&&!(o.payments||[]).length)await w(Dd('orders/'+o.id).delete());
+      if(!items.length&&!(o.payments||[]).length){
+        const ref=Dd('orders/'+o.id);
+        await db.runTransaction(async tx=>{
+          const snap=await tx.get(ref);
+          if(!snap.exists)throw new Error('A comanda já foi fechada.');
+          const latest=snap.data();
+          if(latest.items?.length!==1||latest.items[0].k!==k||latest.items[0].qty!==x.qty||latest.payments?.length)throw new Error('A comanda mudou. Confira os itens antes de cancelar.');
+          tx.delete(ref);
+        });
+        tocarSininho();
+      }
       else await w(Dd('orders/'+o.id).update({items,canceled:AU({...x,cBy:me.name,cAt:Date.now()})}));
       const t=x.tk&&tickets.find(z=>z.id===x.tk);
       if(t&&t.status!=='done'){const its=t.items.slice(),j=its.findIndex(y=>y.k?y.k===x.k:y.name===x.name&&y.qty===x.qty&&(y.note||'')===(x.note||''));
@@ -510,6 +520,34 @@ async function transf(){
     if(carts[cur]&&carts[cur].length){carts[to]=[...(carts[to]||[]),...carts[cur]];delete carts[cur];saveCarts()}
     toast(lbl(cur)+' → '+lbl(to));const was=view;cur=to;dClose();if(was==='pedido')app.dataset.v='';render();
   }catch(e){fail(e)}
+}
+
+/* ---------- sinal breve de mesa liberada ---------- */
+let mesaBellAudio=null;
+function prepararSininho(){
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC)return;
+    if(!mesaBellAudio||mesaBellAudio.state==='closed')mesaBellAudio=new AC();
+    if(mesaBellAudio.state!=='running')mesaBellAudio.resume()?.catch(()=>{});
+  }catch(_){}
+}
+function tocarSininho(){
+  try{
+    const ctx=mesaBellAudio;
+    if(!ctx||ctx.state!=='running')return;
+    const now=ctx.currentTime;
+    for(const [pitch,volume,release] of [[1190,.075,.46],[2388,.028,.31],[3230,.012,.23],[4735,.006,.13]]){
+      const osc=ctx.createOscillator(),env=ctx.createGain();
+      osc.type='sine';osc.frequency.value=pitch;
+      osc.connect(env);env.connect(ctx.destination);
+      env.gain.setValueAtTime(.0001,now);
+      env.gain.exponentialRampToValueAtTime(volume,now+.003);
+      env.gain.exponentialRampToValueAtTime(.0001,now+release);
+      osc.onended=()=>{osc.disconnect();env.disconnect()};
+      osc.start(now);osc.stop(now+release+.012);
+    }
+  }catch(_){}
 }
 
 /* ---------- pagamento ---------- */
@@ -630,7 +668,7 @@ async function finalizar(){
       tx.delete(ref);
       return latest.table;
     });
-    dClose();toast(lbl(t)+' liberada');go(back==='pedido'?'pedidos':back);
+    tocarSininho();dClose();toast(lbl(t)+' liberada');go(back==='pedido'?'pedidos':back);
   }catch(e){paymentError(e)}finally{busy=false}
 }
 function recibo(o,tt=totals(o),rate=serviceRate(o)){
@@ -827,7 +865,7 @@ document.addEventListener('click',async e=>{
   case'obs':dlgObs(+d.i);break;
   case'obsq':{const el=$('#o-n');el.value=el.value?el.value+', '+d.s:d.s;break}
   case'obsok':{if(lockedDraft(cur))return toast('Aguarde a confirmação do envio.');const i=carts[cur]&&carts[cur][+d.i];if(i){i.note=$('#o-n').value.trim();i.extra=r2($('#o-x').value)||0;saveCarts()}dClose();fillCom();break}
-  case'rmv':cancelItem(d.k);break;
+  case'rmv':{const o=ord(cur);if(o?.items?.length===1&&!o.payments?.length)prepararSininho();cancelItem(d.k);break}
   case'enviar':enviar();break;
   case'transf':dlgTransf();break;
   case'trok':transf();break;
@@ -839,7 +877,7 @@ document.addEventListener('click',async e=>{
   case'parte':{const o=ord(cur);if(!o)return;const tt=totals(o);$('#c-v').value=Math.min(tt.rest,r2(tt.total/Math.max(1,+o.people||1))).toFixed(2);trocoUpd();break}
   case'addpay':addPay();break;
   case'rmpay':removePay(+d.i);break
-  case'finalizar':finalizar();break;
+  case'finalizar':prepararSininho();finalizar();break;
   case'copiar':{const o=ord(cur);if(o)copy(recibo(o),'Conta copiada');break}
   case'imprimir':{const o=ord(cur);if(o)printText(recibo(o));break}
   case'print-test':printText((cfg.name||'SNDJ')+'\nTeste de impressão SNDJ');break;
