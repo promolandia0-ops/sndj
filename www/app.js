@@ -319,8 +319,8 @@ function render(){
   }
   ({pedidos:vPedidos,mesas:vMesas,pedido:vPedido,menu:vMenu,cozinha:vCozinha,equipe:vEquipe,relatorios:vRel,imprimir:vImprimir,restaurante:vRest,conta:vConta})[view]();
   if(dlgKind==='payintro')drawPayOverview();
-  if(dlgKind==='paychoice'){const o=ord(cur);const sig=o?JSON.stringify([o.items,o.payments,o.discount,o.service,o.people]):'';if(sig!==contaSig){if(!o)dClose();else{pay.custom=undefined;drawPayChoice()}}}
-  if(dlgKind==='conta'){const o=ord(cur);const sig=o?JSON.stringify([o.items,o.payments,o.discount,o.service,o.people]):'';if(sig!==contaSig){if(!o)dClose();else drawConta()}}
+  if(dlgKind==='paychoice'){const o=ord(cur);const sig=o?paymentOrderVersion(o):'';if(sig!==contaSig){if(!o)dClose();else{pay.custom=undefined;drawPayChoice()}}}
+  if(dlgKind==='conta'){const o=ord(cur);const sig=o?paymentOrderVersion(o):'';if(sig!==contaSig){if(!o)dClose();else drawConta()}}
 }
 
 /* ---------- entrar / criar conta ---------- */
@@ -433,35 +433,59 @@ function dlgDots(t){
   if(!restaurantProfile())return dlgDotsLegacy(t);
   dOpen(`<div class="quick-dots"><h2>${esc(lbl(t))}</h2><div class="mlist"><button data-a="order-close" data-mode="canceled" data-t="${esc(t)}">Cancelar</button><button data-a="order-close" data-mode="hidden" data-t="${esc(t)}">Ocultar</button><button data-a="${NATIVE?'cpy2':'prt2'}" data-t="${esc(t)}">${NATIVE?'Copiar total':'Imprimir total'}</button><button data-a="pagar" data-t="${esc(t)}">Pagamento</button></div></div>`);
 }
-function askArchiveOrder(t,mode){
+// Firestore does not guarantee a map's key iteration order across snapshots.
+const stableOrderData=value=>JSON.stringify(value,(_key,v)=>
+  v&&Object.prototype.toString.call(v)==='[object Object]'?
+    Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v
+);
+const paymentOrderVersion=o=>stableOrderData([o.items||[],o.payments||[],o.discount||0,!!o.service,o.people||1]);
+function requestArchiveOrder(t,mode){
   const o=ord(t);if(!o)return dClose();
   const hide=mode==='hidden';
-  if(o.payments?.length&&!hide)return toast('Já existe pagamento. Remova-o antes de cancelar a comanda.');
+  if(o.payments?.length&&!hide)return toast('Essa comanda tem pagamento. Remova o pagamento antes de cancelar.');
   if(lockedDraft(t)||carts[t]?.length)return toast('Envie ou descarte os itens pendentes antes de liberar a mesa.');
-  ask(hide?`Ocultar ${lbl(t)}? A mesa fica livre e a comanda permanece no relatório.`:`Cancelar a comanda de ${lbl(t)} e liberar a mesa?`,hide?'Ocultar':'Cancelar comanda',()=>archiveOrder(o,hide?'hidden':'canceled'));
+  if(hide){
+    ask(`Ocultar ${lbl(t)}? A mesa fica livre e a comanda permanece no relatório.`,'Ocultar',()=>archiveOrder(o,'hidden'));
+    return;
+  }
+  if(busy)return toast('Aguarde a operação em andamento.');
+  if(!navigator.onLine)return toast('Conecte-se para cancelar a comanda.');
+  dClose();
+  archiveOrder(o,'canceled');
 }
 async function archiveOrder(o,mode){
   if(busy)return;
   if(!navigator.onLine)return toast('Conecte-se para liberar a mesa.');
-  const now=Date.now(),day=bizDay(now),actor=me.name;
+  const now=Date.now(),day=bizDay(now),actor=me.name,restaurant=rid,account=user?.uid;
   const ref=Dd('orders/'+o.id),archive=Dd('sales/'+day+'/orders/'+o.id);
-  const known=tickets.filter(k=>k.order===o.id&&k.status!=='done').map(k=>Dd('tickets/'+k.id));
+  const itemVersion=stableOrderData(o.items||[]),payVersion=stableOrderData(o.payments||[]);
+  const known=tickets.filter(k=>k.order===o.id&&k.status!=='done').map(k=>k.id);
   busy=true;
   try{
     await db.runTransaction(async tx=>{
-      const s=await tx.get(ref);if(!s.exists)throw new Error('A comanda já foi fechada.');
+      const s=await tx.get(ref);if(!s.exists)throw new Error('Essa comanda já foi fechada.');
       const latest=s.data();
-      if(latest.table!==o.table||JSON.stringify(latest.items)!==JSON.stringify(o.items)||JSON.stringify(latest.payments||[])!==JSON.stringify(o.payments||[]))throw new Error('A comanda mudou. Confira antes de liberar.');
-      if(mode==='canceled'&&latest.payments?.length)throw new Error('Remova o pagamento antes de cancelar.');
-      const tk=await Promise.all(known.map(x=>tx.get(x)));
+      if(String(latest.table)!==String(o.table))throw new Error('A comanda foi movida. Abra a mesa atual.');
+      if(mode==='canceled'&&latest.payments?.length)throw new Error('Essa comanda tem pagamento. Remova o pagamento antes de cancelar.');
+      if(stableOrderData(latest.items||[])!==itemVersion)throw new Error('Os itens da comanda foram alterados em outro aparelho. Abra a comanda atualizada.');
+      if(stableOrderData(latest.payments||[])!==payVersion)throw new Error('O pagamento da comanda foi alterado. Abra a comanda atualizada.');
+      const refs=[...new Set([...known,...(latest.items||[]).map(x=>x.tk).filter(x=>typeof x==='string'&&x&&!x.includes('/'))])].map(id=>db.doc('r/'+restaurant+'/tickets/'+id));
+      const tk=await Promise.all(refs.map(r=>tx.get(r)));
       const tt=totals(latest);
       tx.set(archive,{...mapOrderSale(latest,tt,now,actor,day),closeStatus:mode,orderTotal:tt.total,total:tt.paid});
       tx.delete(ref);
-      tk.forEach((s,i)=>{if(s.exists&&s.data().order===o.id&&s.data().status!=='done')tx.delete(known[i])});
+      tk.forEach((s,i)=>{if(s.exists&&s.data().order===o.id&&s.data().status!=='done')tx.delete(refs[i])});
     });
-    tocarSininho();toast(lbl(o.table)+' liberada');
+    if(rid!==restaurant||user?.uid!==account)return;
+    orders=orders.filter(x=>x.id!==o.id);
+    tocarSininho();toast(mode==='canceled'?'Comanda cancelada. '+lbl(o.table)+' liberada.':lbl(o.table)+' liberada');
     if(view==='pedido'&&cur===o.table)go(back==='pedido'?'pedidos':back);
-  }catch(e){paymentError(e)}finally{busy=false}
+    else render();
+  }catch(e){
+    if(rid!==restaurant||user?.uid!==account)return;
+    if(e?.code==='unavailable'||!navigator.onLine)toast('Sem conexão. A mesa não foi liberada.');
+    else paymentError(e);
+  }finally{busy=false}
 }
 function dlgDotsLegacy(t){dOpen(`<h2>${esc(lbl(t))}</h2><div class="mlist"><button class="btn l" data-a="abrir" data-t="${esc(t)}">Abrir pedido</button><button class="btn l" data-a="pagar" data-t="${esc(t)}">Pagamento</button><button class="btn l" data-a="transf2" data-t="${esc(t)}">Trocar / juntar mesa</button><button class="btn l" data-a="cpy2" data-t="${esc(t)}">Copiar conta</button>${NATIVE?'':`<button class="btn l" data-a="prt2" data-t="${esc(t)}">Imprimir conta</button>`}</div><button class="btn" style="width:100%;margin-top:10px" data-a="close">Fechar</button>`)}
 
@@ -654,7 +678,7 @@ function drawPayChoice(){
   ${pay.alter?`<div class="quick-edit"><label>Valor<input id="quick-v" type="number" step="0.01" min="0.01" inputmode="decimal" value="${esc(pay.custom??value.toFixed(2))}"></label>${isCash(m)?`<label>Recebido em dinheiro<input id="quick-r" type="number" step="0.01" inputmode="decimal" value="${esc(pay.recv||'')}"></label>`:''}<button class="lk" data-a="pay-advanced">Mais opções</button></div>`:''}
   ${isFiado(m)?`<label class="quick-edit">Nome do cliente<input id="quick-f" maxlength="40" value="${esc(pay.cli||'')}"></label>`:''}
   <button type="button" class="btn g pay-confirm" data-a="quick-pay" ${value>0?'':'disabled'}>Pago com ${esc(m)}</button></div></div>`;
-  contaSig=JSON.stringify([o.items,o.payments,o.discount,o.service,o.people]);
+  contaSig=paymentOrderVersion(o);
   dOpen(body,'paychoice',true);
 }
 function mapOrderSale(order,tt,now,who,day){
@@ -669,13 +693,13 @@ async function quickPayment(){
   if(!(v>0))return toast('Informe o valor');
   const now=Date.now(),day=bizDay(now),request={id:uid(),v,method,client,keys:pay.sel.slice(),received:isCash(method)?r2($('#quick-r')?.value)||v:v,now,by:me.name};
   const ref=Dd('orders/'+o.id),sale=Dd('sales/'+day+'/orders/'+o.id);
-  const expected=JSON.stringify([o.items,o.payments,o.discount,o.service,o.people]);
+  const expected=paymentOrderVersion(o);
   busy=true;
   try{
     const result=await db.runTransaction(async tx=>{
       const snap=await tx.get(ref);if(!snap.exists)throw new Error('A comanda já foi fechada ou movida.');
       const latest=snap.data();
-      if(JSON.stringify([latest.items,latest.payments,latest.discount,latest.service,latest.people])!==expected)throw new Error('A comanda mudou. Confira o valor e tente de novo.');
+      if(paymentOrderVersion(latest)!==expected)throw new Error('A comanda mudou. Confira o valor e tente de novo.');
       const payment=paymentFor(latest,request);
       const paid={...latest,payments:[...(latest.payments||[]),payment],serviceRate:serviceRate(latest)};
       const tt=totals(paid);
@@ -699,7 +723,7 @@ async function quickPayment(){
 }
 function drawConta(){
   const o=ord(cur);if(!o)return dClose();
-  contaSig=JSON.stringify([o.items,o.payments,o.discount,o.service,o.people]);
+  contaSig=paymentOrderVersion(o);
   const tt=totals(o),ppl=Math.max(1,+o.people||1),pk=paidKeys(o),methods=payModes(),canChargeService=serviceRate(o)>0&&(Number(cfg.service)>0||o.service===true);
   if(!methods.includes(pay.m))pay.m=methods[0];
   pay.sel=pay.sel.filter(k=>o.items.some(i=>i.k===k)&&!pk.has(k));
@@ -1046,7 +1070,7 @@ document.addEventListener('click',async e=>{
   case'abrir':openTable(d.t);break;
   case'pagar':openPay=true;openTable(d.t);break;
   case'dots':dlgDots(d.t);break;
-  case'order-close':prepararSininho();askArchiveOrder(d.t,d.mode);break;
+  case'order-close':prepararSininho();requestArchiveOrder(d.t,d.mode);break;
   case'transf2':cur=d.t;dlgTransf();break;
   case'cpy2':{const o=ord(d.t);if(o)copy(recibo(o),'Conta copiada');break}
   case'prt2':{const o=ord(d.t);dClose();if(o)printText(recibo(o));break}
