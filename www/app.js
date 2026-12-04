@@ -42,9 +42,9 @@ const AU=(...a)=>firebase.firestore.FieldValue.arrayUnion(...a);
 
 /* ---------- início ---------- */
 function init(){
-  const C=window.SNDJ_FIREBASE;
-  if(!window.firebase||!C||!C.apiKey||/COLE/.test(C.apiKey)){app.innerHTML=`<div class="center"><div class="card"><h1>Configuração pendente</h1><p class="mut">Faltam os dados do Firebase no arquivo <b>firebase-config.js</b>. Veja o passo a passo no README do projeto.</p></div></div>`;return}
-  FB=C;firebase.initializeApp(C);auth=firebase.auth();db=firebase.firestore();
+  const firebaseConfig=window.SNDJ_FIREBASE;
+  if(!window.firebase||!firebaseConfig||!firebaseConfig.apiKey||/COLE/.test(firebaseConfig.apiKey)){app.innerHTML=`<div class="center"><div class="card"><h1>Configuração pendente</h1><p class="mut">Faltam os dados do Firebase no arquivo <b>firebase-config.js</b>. Veja o passo a passo no README do projeto.</p></div></div>`;return}
+  FB=firebaseConfig;firebase.initializeApp(firebaseConfig);auth=firebase.auth();db=firebase.firestore();
   try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
   auth.onAuthStateChanged(u=>{
     user=u;authReady=true;unsubAll();me=null;meReady=false;cfg=null;cfgReady=false;menu=[];orders=[];tickets=[];staff=[];tInit=false;rSub=null;rData=null;app.dataset.v='';dClose();
@@ -153,11 +153,24 @@ async function doAuth(){
 }
 /* cria a conta do dono + o restaurante dele (cada conta de dono tem o seu restaurante, como no Waiterio) */
 async function criarRestaurante(u,nome,restaurante){
-  await db.doc('users/'+u.uid).set({rid:u.uid,role:'gerente',email:u.email||'',name:nome,at:Date.now()});
-  rid=u.uid;
-  await C('staff').doc(u.uid).set({name:nome,role:'gerente',email:u.email||'',at:Date.now()});
-  await Dd('config/main').set({name:restaurante||'Meu restaurante',tables:12,service:10,pixKey:'',pixName:'',pixCity:''});
-  const b=db.batch();for(const [name,c,price,dest] of SAMPLE)b.set(C('menu').doc(),{name,cat:c,price,dest,on:true});await b.commit();
+  const root='r/'+u.uid+'/';
+  const account=db.doc('users/'+u.uid), manager=db.doc(root+'staff/'+u.uid), setup=db.doc(root+'config/main');
+  const membership=await account.get({source:'server'});
+  if(membership.exists&&membership.data().rid!==u.uid){
+    const e=new Error('Conta vinculada a outro restaurante');e.code='permission-denied';throw e;
+  }
+  const profile=await manager.get({source:'server'});
+  if(!profile.exists)await manager.set({name:nome,role:'gerente',email:u.email||'',at:Date.now()});
+  // Grava os dados iniciais antes do vínculo e não altera o rid da sessão.
+  // Só o listener da conta deve abrir as inscrições do restaurante.
+  const config=await setup.get({source:'server'});
+  if(!config.exists){
+    const b=db.batch();
+    b.set(setup,{name:restaurante||'Meu restaurante',tables:12,service:10,pixKey:'',pixName:'',pixCity:''});
+    for(const [name,c,price,dest] of SAMPLE)b.set(db.collection(root+'menu').doc(),{name,cat:c,price,dest,on:true});
+    await b.commit();
+  }
+  if(!membership.exists)await account.set({rid:u.uid,role:'gerente',email:u.email||'',name:nome,at:Date.now()});
 }
 async function doCadastro(){
   if(busy)return;
@@ -167,7 +180,7 @@ async function doCadastro(){
   busy=true;
   try{
     const cred=await auth.createUserWithEmailAndPassword(e,p);
-    try{await criarRestaurante(cred.user,nome,rest)}catch(err){fail(err)}
+    await criarRestaurante(cred.user,nome,rest);
     view='pedidos';toast('Conta criada! Bem-vindo, '+nome+'.',4000);
   }catch(err){
     if(err&&err.code==='auth/email-already-in-use'){authMode='login';render();setTimeout(()=>{const x=$('#l-e');if(x)x.value=e},0);toast('Esse e-mail já tem conta. Entre com a sua senha.',5000)}
