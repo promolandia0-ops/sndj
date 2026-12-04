@@ -269,6 +269,27 @@ body .pay-overview .pay-row{font-size:18px;font-weight:400;line-height:normal}
 body .pay-overview .pay-row span:first-child{font-size:16px}
 body [data-a="r-today"]{font-size:18px;font-weight:400;text-transform:none}
 
+/* Match the compact order screen without modifying the shared order logic. */
+body.waiterio-order .order-detail-wrap{padding-inline:12px}
+body.waiterio-order .ped{grid-template-columns:minmax(0,7fr) minmax(240px,2fr);gap:20px;align-items:start}
+body.waiterio-order .itens{grid-template-columns:repeat(4,minmax(0,1fr));max-width:950px;gap:7px}
+body.waiterio-order .it{min-height:62px;padding:8px 7px;background:#fff}
+body.waiterio-order .it.off{background:var(--pan2)}
+body.waiterio-order .it b{line-height:1.18}
+body.waiterio-order .tabsm.hide{display:none}
+body.waiterio-order .ped.compact-empty .com{padding:0}
+body.waiterio-order .compact-table{font-size:18px;font-weight:400;line-height:1.2}
+body.waiterio-order .compact-table>div{display:flex;justify-content:space-between;align-items:center;min-height:48px;padding:8px 14px;gap:12px}
+body.waiterio-order .compact-table>div>span:last-child{text-align:right;overflow-wrap:anywhere}
+@media(min-width:821px){body.waiterio-order .ped[data-p=menu].compact-empty .com{display:block}}
+body.waiterio-order .com{padding:12px}
+body.waiterio-order .com .lst:empty{display:none}
+body.waiterio-order .order-categories button{flex:1 0 auto;max-width:none;min-width:76px;padding-inline:12px;overflow:visible;text-overflow:clip}
+@media(min-width:1150px){body.waiterio-order .itens{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:960px){body.waiterio-order .itens{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:820px){body.waiterio-order .ped{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){body.waiterio-order .itens{grid-template-columns:repeat(2,minmax(0,1fr))}body.waiterio-order .order-detail-wrap{padding-inline:10px}}
+
 `;
   document.head.appendChild(style);
 }
@@ -651,15 +672,20 @@ function fillCom(){
   const t=cur,o=ord(t),c=carts[t]||[],tt=o&&totals(o),pk=o?paidKeys(o):new Set();
   const cs=r2(c.reduce((a,i)=>a+(i.price+(i.extra||0))*i.qty,0)),cq=c.reduce((a,i)=>a+i.qty,0);
   const ex=i=>i.note||i.extra?`<small>${esc(i.note||'')}${i.extra?' +'+brl(i.extra):''}</small>`:'';
-  let h=restaurantProfile()?`<div class="order-info"><p><span>Mesa</span><strong>${esc(t)}</strong></p><p><span>Clientes</span><span>${Math.max(1,+o?.people||1)}</span></p><button class="lk" data-a="transf">Trocar / juntar mesa</button></div><div class="lst">`:`<h2>Comanda</h2><div class="mut" style="font-size:14px">${o?`Aberta às ${hhmm(o.openedAt)} por ${esc(o.waiter)} · ${mins(o.openedAt)}`:'Pedido novo'}</div><div class="lst">`;
+  const compact=Boolean(restaurantProfile()),empty=compact&&!o&&!c.length;
+  if(empty)pane='menu';
+  $('#ped').classList.toggle('compact-empty',empty);
+  $('.order-detail-wrap .tabsm').classList.toggle('hide',empty);
+  const tableInfo=`<div class="compact-table"><div><span>Mesa</span><span>${esc(t)}</span></div><div><span>Clientes</span><span>${Math.max(1,+o?.people||1)}</span></div></div>`;
+  let h=compact?tableInfo+'<div class="lst">':`<h2>Comanda</h2><div class="mut" style="font-size:14px">${o?`Aberta às ${hhmm(o.openedAt)} por ${esc(o.waiter)} · ${mins(o.openedAt)}`:'Pedido novo'}</div><div class="lst">`;
   if(c.length)h+='<div class="sec">A enviar</div>'+c.map((i,ix)=>`<div class="row"><div class="qty"><button data-a="menos" data-i="${ix}" aria-label="Menos">−</button><button data-a="mais" data-i="${ix}" aria-label="Mais">+</button></div><div><b>${i.qty} ${esc(i.name)}</b>${ex(i)}<button class="lk" data-a="obs" data-i="${ix}">${i.note||i.extra?'Editar observação':'+ Observação'}</button></div><span class="num">${brl((i.price+(i.extra||0))*i.qty)}</span></div>`).join('');
   if(o)h+='<div class="sec">Já enviados</div>'+o.items.map(i=>`<div class="row"><span class="q">${i.qty}</span><div>${esc(i.name)} ${itemSt(i)}${pk.has(i.k)?' <span class="st ready">pago</span>':''}${ex(i)}</div><button class="x num" data-a="rmv" data-k="${esc(i.k)}" title="Cancelar item">${brl((i.price+(i.extra||0))*i.qty)}</button></div>`).join('');
-  if(!o&&!c.length)h+='<p class="mut">Toque nos itens do menu para montar o pedido.</p>';
+  if(!compact&&!o&&!c.length)h+='<p class="mut">Toque nos itens do menu para montar o pedido.</p>';
   h+='</div>';
   if(o)h+=`<div class="ln"><span>Subtotal</span><span class="num">${brl(tt.sub)}</span></div>${tt.svc?`<div class="ln"><span>Serviço ${esc(serviceRate(o))}%</span><span class="num">${brl(tt.svc)}</span></div>`:''}${tt.paid?`<div class="ln"><span>Já pago</span><span class="num">${brl(tt.paid)}</span></div>`:''}<div class="tot"><span>Total</span><span class="num">${brl(tt.total)}</span></div>`;
   if(c.length)h+=`<div class="ln"><span>A enviar</span><span class="num">${brl(cs)}</span></div>`;
   h+=`<div class="acts"><button class="btn g" data-a="enviar" ${c.length?'':'disabled'}>Enviar${cq?' ('+cq+')':''}</button><button class="btn p" data-a="conta" ${o?'':'disabled'}>Pagamento</button></div>`;
-  $('#com').innerHTML=h;
+  $('#com').innerHTML=empty?tableInfo:h;
   $('#ped').dataset.p=pane;$('#tpm').classList.toggle('on',pane==='menu');$('#tpc').classList.toggle('on',pane==='com');
   $('#tpc').textContent='Comanda'+(o?' · '+brl(tt.total):'');
   const f=$('#fab');f.classList.toggle('hide',!(c.length&&pane==='menu'));f.textContent=`Enviar ${cq} ${cq>1?'itens':'item'} · ${brl(cs)}`;
