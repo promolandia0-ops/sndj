@@ -13,9 +13,10 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const serviceKind=t=>/^@r-[a-z0-9]+$/.test(t)?'pickup':/^@e-[a-z0-9]+$/.test(t)?'delivery':'table';
+const isNewOrder=t=>/^@n-[a-z0-9]+$/.test(t);
 const serviceLabels={table:'Mesa',pickup:'Retirada',delivery:'Entrega'};
 const orderLabel=(t,details)=>serviceKind(t)==='table'?'Mesa '+t:serviceLabels[serviceKind(t)]+(details?.name?' · '+details.name:'');
-const lbl=t=>orderLabel(t,ord(t)?.handoff||draftHandoff(t));
+const lbl=t=>isNewOrder(t)?'Pedido '+hhmm(draftHandoff(t)?.openedAt||Date.now()):orderLabel(t,ord(t)?.handoff||draftHandoff(t));
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const NATIVE=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
 
@@ -69,13 +70,10 @@ function renderHandoff(t,readonly){
 function selectOrderService(kind){
   if(!Object.hasOwn(serviceLabels,kind)||ord(cur)||lockedDraft(cur)||serviceKind(cur)===kind)return;
   const previous=cur;
-  if(kind==='table'){
-    if(carts[previous]?.length)return toast('Salve ou descarte os itens antes de voltar para Mesa.');
-    dlgNovo();return;
-  }
-  const next='@'+(kind==='pickup'?'r':'e')+'-'+uid();
+  const next='@'+(kind==='table'?'n':kind==='pickup'?'r':'e')+'-'+uid();
   if(carts[previous]?.length){carts[next]=carts[previous];delete carts[previous];saveCarts();}
-  const old=draftHandoff(previous);if(old){saveHandoff(next,cleanHandoff(kind,old));saveHandoff(previous,null);}
+  const old=draftHandoff(previous);if(kind==='table')saveHandoff(next,{openedAt:old?.openedAt||Date.now()});else if(old)saveHandoff(next,cleanHandoff(kind,old));
+  if(old)saveHandoff(previous,null);
   go('pedido',next);
 }
 if(!TABS[view])view='pedidos';
@@ -632,6 +630,10 @@ function vPedidos(){
     <button class="cb" data-a="abrir" data-t="${esc(o.table)}"><span class="ago">${ago(o.openedAt)}</span><div class="its">${aggregate(o.items).map(i=>`<div>${i.qty} ${esc(i.name)}${i.note?`<small>${esc(i.note)}</small>`:''}</div>`).join('')}</div><div class="ft"><span>${esc(o.waiter||'')}</span><span class="num">${brl(tt.total)}</span></div></button>
     <button class="pg" data-a="pagar" data-t="${esc(o.table)}">Pagamento</button></article>`}).join(''):'<p class="empty">Nenhum pedido aberto. Toque em NOVO PEDIDO para começar.</p>';
 }
+function novoPedido(){
+  if(!restaurantProfile())return dlgNovo();
+  const key='@n-'+uid();saveHandoff(key,{openedAt:Date.now()});go('pedido',key);
+}
 function dlgNovo(){
   const n=+cfg.tables||10,free=Array.from({length:n},(_,i)=>String(i+1)).filter(t=>!ord(t));
   dOpen(`<h2>Novo pedido</h2>${restaurantProfile()?serviceTabs(''):''}<label>Mesa (número ou nome)<input id="av" maxlength="30" placeholder="ex.: 5, BAR, Viagem Maria"></label>${free.length?`<div class="sec">Mesas livres</div><div class="cats" style="flex-wrap:wrap">${free.map(t=>`<button class="chip" data-a="avt" data-t="${t}">${t}</button>`).join('')}</div>`:''}<div class="acts" style="margin-top:14px"><button class="btn l" data-a="close">Cancelar</button><button class="btn p" data-a="avok">Abrir</button></div>`);
@@ -701,7 +703,7 @@ function vMesas(){
   const profile=restaurantProfile();
   shell('mesas',`<div class="wrap floor-wrap">${profile?'':`<div class="bar"><h1>Mesas</h1><span class="mut num" id="ms"></span><button class="btn p" data-a="novo">Novo pedido</button></div>`}<div class="floor-layout"><div class="floor-map" id="floorMap" aria-label="Mapa de mesas"></div><div class="floor-list" id="mg" aria-label="Lista de mesas"></div></div><div class="legend"><span><i style="background:#fff"></i>Livre</span><span><i style="background:var(--blue)"></i>Ocupada</span><span><i style="background:var(--yel)"></i>Pagando</span><span><i style="background:var(--grn)"></i>Pedido pronto</span></div></div>`);
   const n=+cfg.tables||10,nums=Array.from({length:n},(_,i)=>String(i+1));
-  const extra=[...new Set([...orders.map(o=>o.table),...Object.keys(carts).filter(k=>carts[k]&&carts[k].length)])].filter(t=>!nums.includes(t)&&serviceKind(t)==='table');
+  const extra=[...new Set([...orders.map(o=>o.table),...Object.keys(carts).filter(k=>carts[k]&&carts[k].length)])].filter(t=>!nums.includes(t)&&serviceKind(t)==='table'&&!isNewOrder(t));
   $('#floorMap').innerHTML=nums.map(t=>{const o=ord(t);return `<button class="${o?(totals(o).paid>0?'partial':'occupied'):''}" type="button" data-a="abrir" data-t="${esc(t)}" aria-label="${esc(lbl(t))}"><span class="tile" aria-hidden="true"></span><span>${esc(t)}</span></button>`;}).join('')+(profile&&me.role==='gerente'?'<button class="floor-settings" type="button" data-a="tab" data-v="restaurante" aria-label="Configurar mesas">⚙</button>':'');
   $('#mg').innerHTML=[...nums,...extra].map(t=>{const o=ord(t),c=(carts[t]||[]).length,rd=tickets.filter(k=>k.table===t&&k.status==='ready').length;let cls='',s='Livre';
     if(o){const tt=totals(o);cls=tt.paid>0?'pg2':'oc2';s=brl(tt.total)+' · '+mins(o.openedAt)}
@@ -733,10 +735,12 @@ function fillCom(){
   const cs=r2(c.reduce((a,i)=>a+(i.price+(i.extra||0))*i.qty,0)),cq=c.reduce((a,i)=>a+i.qty,0);
   const ex=i=>i.note||i.extra?`<small>${esc(i.note||'')}${i.extra?' +'+brl(i.extra):''}</small>`:'';
   const compact=Boolean(restaurantProfile()),empty=compact&&!o&&!c.length;
-  if(empty&&serviceKind(t)==='table')pane='menu';
+  if(empty&&serviceKind(t)==='table'&&!isNewOrder(t))pane='menu';
   $('#ped').classList.toggle('compact-empty',empty);
-  $('.order-detail-wrap .tabsm').classList.toggle('hide',empty&&serviceKind(t)==='table');
-  const kind=serviceKind(t),tableInfo=serviceTabs(t,!!o)+(kind==='table'?`<div class="compact-table"><div><span>Mesa</span><span>${esc(t)}</span></div><div><span>Clientes</span><span>${Math.max(1,+o?.people||1)}</span></div></div>`:renderHandoff(t,!!o));
+  $('.order-detail-wrap .tabsm').classList.toggle('hide',empty&&serviceKind(t)==='table'&&!isNewOrder(t));
+  const kind=serviceKind(t),pendingTable=isNewOrder(t),details=draftHandoff(t)||{};
+  const newFields=`<div class="compact-table"><label class="service-field"><span>Mesa</span><input type="text" data-new-order="table" list="new-order-tables" autocomplete="off" maxlength="30" placeholder="mesa, pessoa, ..." value="${esc(details.table||'')}"></label><datalist id="new-order-tables">${Array.from({length:+cfg.tables||10},(_,i)=>'<option value="'+(i+1)+'">').join('')}</datalist><label class="service-field"><span>Clientes</span><input type="number" data-new-order="people" min="1" max="200" value="${esc(Math.max(1,+details.people||1))}"></label></div>`;
+  const tableInfo=serviceTabs(t,!!o)+(kind==='table'?(pendingTable?newFields:`<div class="compact-table"><div><span>Mesa</span><span>${esc(t)}</span></div><div><span>Clientes</span><span>${Math.max(1,+o?.people||1)}</span></div></div>`):renderHandoff(t,!!o));
   let h=compact?tableInfo+'<div class="lst">':`<h2>Comanda</h2><div class="mut" style="font-size:14px">${o?`Aberta às ${hhmm(o.openedAt)} por ${esc(o.waiter)} · ${mins(o.openedAt)}`:'Pedido novo'}</div><div class="lst">`;
   if(c.length)h+='<div class="sec">A enviar</div>'+c.map((i,ix)=>`<div class="row"><div class="qty"><button data-a="menos" data-i="${ix}" aria-label="Menos">−</button><button data-a="mais" data-i="${ix}" aria-label="Mais">+</button></div><div><b>${i.qty} ${esc(i.name)}</b>${ex(i)}<button class="lk" data-a="obs" data-i="${ix}">${i.note||i.extra?'Editar observação':'+ Observação'}</button></div><span class="num">${brl((i.price+(i.extra||0))*i.qty)}</span></div>`).join('');
   if(o)h+='<div class="sec">Já enviados</div>'+o.items.map(i=>`<div class="row"><span class="q">${i.qty}</span><div>${esc(i.name)} ${itemSt(i)}${pk.has(i.k)?' <span class="st ready">pago</span>':''}${ex(i)}</div><button class="x num" data-a="rmv" data-k="${esc(i.k)}" title="Cancelar item">${brl((i.price+(i.extra||0))*i.qty)}</button></div>`).join('');
@@ -755,7 +759,7 @@ function addItem(id){if(lockedDraft(cur))return toast('Aguarde a confirmação d
 const sendingTables=new Set();
 const sendKey=(t,restaurant=rid)=>JSON.stringify([restaurant,t]);
 const lockedDraft=t=>sendingTables.has(sendKey(t));
-function makeOrderBatch(restaurant,t,lines,order,actor,rate,now,handoff=null){
+function makeOrderBatch(restaurant,t,lines,order,actor,rate,now,handoff=null,people=1){
   const root='r/'+restaurant+'/',refs={};
   const items=lines.map(i=>{
     const ref=i.dest==='nada'?null:(refs[i.dest]||(refs[i.dest]=db.collection(root+'tickets').doc()));
@@ -767,7 +771,7 @@ function makeOrderBatch(restaurant,t,lines,order,actor,rate,now,handoff=null){
   const orderRef=order?db.doc(root+'orders/'+order.id):db.collection(root+'orders').doc();
   const batch=db.batch();
   if(order)batch.update(orderRef,{items:AU(...items)});
-  else batch.set(orderRef,{table:t,...(handoff?{handoff}:{}),items,openedAt:now,waiter:actor,service:rate>0,serviceRate:rate,discount:0,payments:[],people:1});
+  else batch.set(orderRef,{table:t,...(handoff?{handoff}:{}),items,openedAt:now,waiter:actor,service:rate>0,serviceRate:rate,discount:0,payments:[],people});
   for(const [dest,ref] of Object.entries(refs))batch.set(ref,{
     order:orderRef.id,table:t,waiter:actor,dest,items:items.filter(i=>i.dest===dest).map(i=>({k:i.k,name:i.name,qty:i.qty,note:i.note||''})),status:'new',at:now
   });
@@ -778,25 +782,30 @@ async function enviar(){
   if(!draft.length||busy||!restaurant||!account)return;
   if(lockedDraft(t))return toast('Aguardando a confirmação deste pedido.');
   if(!navigator.onLine)return toast('Sem internet. O rascunho continua guardado neste aparelho.');
-  const kind=serviceKind(t),handoff=kind!=='table'&&!ord(t)?cleanHandoff(kind,draftHandoff(t)):null;
+  const pendingTable=isNewOrder(t),details=draftHandoff(t)||{};
+  const kind=serviceKind(t),handoff=kind!=='table'&&!ord(t)?cleanHandoff(kind,details):null;
+  const target=pendingTable?String(details.table||'').trim().replace(/^mesa\s+/i,'').trim():t;
+  if(pendingTable&&(!target||target.startsWith('@')||Object.hasOwn(Object.prototype,target))){pane='com';fillCom();$('[data-new-order=table]')?.focus();return toast('Informe um número ou nome válido no campo Mesa.');}
+  if(lockedDraft(target))return toast('Aguarde a confirmação desta mesa.');
+  const existing=ord(target),people=Math.max(1,Math.min(200,Math.trunc(+details.people)||1));
   if(handoff&&!handoff.name)return toast('Informe o nome do cliente.');
   if(kind==='delivery'&&handoff&&!handoff.address)return toast('Informe o endereço de entrega.');
   const key=sendKey(t,restaurant);
-  sendingTables.add(key);
+  const targetKey=sendKey(target,restaurant);sendingTables.add(key);sendingTables.add(targetKey);
   const sameSession=()=>rid===restaurant&&user?.uid===account;
   const notice=setTimeout(()=>{if(sameSession())toast('Aguardando confirmação. Não envie os mesmos itens de novo.',4500)},5000);
   try{
-    const {batch,destinations,keys}=makeOrderBatch(restaurant,t,draft.map(i=>({...i})),ord(t),me.name,Math.max(0,+cfg.service||0),Date.now(),handoff);
+    const {batch,destinations,keys}=makeOrderBatch(restaurant,target,draft.map(i=>({...i})),existing,me.name,Math.max(0,+cfg.service||0),Date.now(),handoff,people);
     await batch.commit();
     if(!sameSession())return;
     carts[t]=(carts[t]||[]).filter(i=>!keys.has(i.k));
-    saveCarts();if(handoff)saveHandoff(t,null);
+    saveCarts();if(handoff||pendingTable)saveHandoff(t,null);
     const labels=destinations.map(d=>(DEST[d]||d).toLowerCase());
     toast('Pedido confirmado'+(labels.length?' para '+labels.join(' e '):''));
-    if(cur===t)pane='com';
+    if(cur===t){if(pendingTable)cur=target;pane='com';}
     render();return true;
   }catch(e){if(sameSession())fail(e)}
-  finally{clearTimeout(notice);sendingTables.delete(key)}
+  finally{clearTimeout(notice);sendingTables.delete(key);sendingTables.delete(targetKey)}
 }
 function dlgObs(ix){if(lockedDraft(cur))return toast('Aguarde a confirmação do envio.');const i=carts[cur][ix];if(!i)return;
   dOpen(`<h2>${esc(i.name)}</h2><label>Observação<input id="o-n" value="${esc(i.note||'')}" maxlength="120" placeholder="ex.: sem cebola"></label><div class="cats" style="flex-wrap:wrap">${['sem cebola','bem passado','ao ponto','sem gelo','bem gelada','pouco sal','para viagem'].map(s=>`<button class="chip" data-a="obsq" data-s="${s}">${s}</button>`).join('')}</div><label>Acréscimo (R$)<input id="o-x" type="number" inputmode="decimal" step="0.01" min="0" value="${i.extra||''}" placeholder="0,00"></label><div class="acts" style="margin-top:14px"><button class="btn l" data-a="close">Cancelar</button><button class="btn p" data-a="obsok" data-i="${ix}">Salvar</button></div>`)}
@@ -1255,8 +1264,15 @@ let tT=0;function toast(m,ms=2800){let t=$('#toast');if(!t){t=document.createEle
 function som(){try{if(audio){audio.close();audio=null}else{audio=new (window.AudioContext||window.webkitAudioContext)();beep(1)}}catch(e){audio=null;toast('Som indisponível neste aparelho')}app.dataset.v='';render()}
 function beep(n){if(!audio)return;try{for(let i=0;i<n;i++){const o=audio.createOscillator(),g=audio.createGain(),t0=audio.currentTime+i*.28;o.frequency.value=880;o.connect(g);g.connect(audio.destination);g.gain.setValueAtTime(.0001,t0);g.gain.exponentialRampToValueAtTime(.35,t0+.02);g.gain.exponentialRampToValueAtTime(.0001,t0+.22);o.start(t0);o.stop(t0+.24)}}catch(e){}}
 async function copy(txt,okMsg){try{await navigator.clipboard.writeText(txt);toast(okMsg)}catch(e){toast('Não consegui copiar neste aparelho')}}
-function openTable(t){t=String(t||'').trim().replace(/^mesa\s+/i,'');if(!t)return;go('pedido',t)}
+function openTable(t){t=String(t||'').trim().replace(/^mesa\s+/i,'');if(!t||isNewOrder(t)||Object.hasOwn(Object.prototype,t))return;go('pedido',t)}
 document.addEventListener('input',e=>{
+  const newField=e.target.dataset?.newOrder;
+  if(newField&&isNewOrder(cur)){
+    const data=draftHandoff(cur)||{openedAt:Date.now()};
+    if(newField==='table')data.table=e.target.value.slice(0,30);
+    if(newField==='people')data.people=e.target.value;
+    saveHandoff(cur,data);return;
+  }
   const id=e.target.dataset?.handoff;
   if(!id||!cur||ord(cur)||serviceKind(cur)==='table')return;
   saveHandoff(cur,cleanHandoff(serviceKind(cur),{...draftHandoff(cur),[id]:e.target.value}));
@@ -1271,20 +1287,20 @@ document.addEventListener('click',async e=>{
   switch(a){
   case'tab':{
     const t=cur,dest=d.v,returning=view==='pedido'&&restaurantProfile()&&carts[t]?.length;
-    if(!returning){go(dest);break}
+    if(!returning){if(view==='pedido'&&isNewOrder(t))saveHandoff(t,null);go(dest);break}
     if(lockedDraft(t)){toast('Aguarde a confirmação do envio.');break}
     dOpen('<h2>Salvar alterações</h2><p>Deseja salvar as alterações feitas?</p><div class="acts"><button class="btn l" data-a="draft-no" data-v="'+esc(dest)+'">Não</button><button class="btn g" data-a="draft-yes" data-v="'+esc(dest)+'">Sim</button></div>');
     break;
   }
-  case'draft-no':if(cur&&!lockedDraft(cur)){delete carts[cur];saveCarts();if(serviceKind(cur)!=='table')saveHandoff(cur,null);go(d.v)}break;
-  case'draft-yes':{const t=cur;dClose();if(await enviar()&&cur===t&&!carts[t]?.length)go(d.v);break;}
+  case'draft-no':if(cur&&!lockedDraft(cur)){delete carts[cur];saveCarts();if(serviceKind(cur)!=='table'||isNewOrder(cur))saveHandoff(cur,null);go(d.v)}break;
+  case'draft-yes':{const t=cur;dClose();if(await enviar()&&(cur===t||isNewOrder(t))&&!carts[t]?.length)go(d.v);break;}
   case'logout':dClose();authMode='login';auth.signOut();break;
   case'amode':authMode=d.v;render();break;
   case'novorest':{if(busy)break;busy=true;try{await criarRestaurante(user,(user.email||'Dono').split('@')[0],($('#nr-r').value||'').trim());view='pedidos'}catch(err){fail(err)}finally{busy=false}break}
   case'esqueci':{const em=($('#l-e').value||'').trim();if(!em)return toast('Digite seu e-mail primeiro');try{await auth.sendPasswordResetEmail(em);toast('Se '+em+' tiver conta, chega um link em até 5 minutos. Olhe também o Spam / Lixo eletrônico. Não tem conta? Toque em Criar conta.',7000)}catch(err){if(err&&err.code==='auth/user-not-found')toast('Não existe conta com esse e-mail. Toque em Criar conta.',5000);else fail(err)}break}
   case'minhasenha':try{await auth.sendPasswordResetEmail(user.email);toast('Enviamos um link para '+user.email+' criar uma nova senha. Olhe também o Spam.',5000)}catch(err){fail(err)}break;
   case'som':som();break;
-  case'novo':dlgNovo();break;
+  case'novo':novoPedido();break;
   case'avt':openTable(d.t);break;
   case'avok':openTable($('#av').value);break;
   case'abrir':openTable(d.t);break;
