@@ -1,0 +1,102 @@
+name: Site e APK
+on:
+  push:
+    branches: [main]
+    paths: ['www/**', 'assets/**', 'package*.json', 'capacitor.config.json', 'scripts/**']
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: sndj-production
+  cancel-in-progress: false
+
+jobs:
+  site:
+    name: Publicar site (GitHub Pages)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar configuração do Firebase
+        run: node scripts/check-firebase.cjs
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: www
+      - id: deploy
+        uses: actions/deploy-pages@v4
+  apk:
+    name: Gerar APK Android
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - name: Instalar SDK
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      - name: Instalar dependências
+        run: npm ci
+      - name: Validar configuração do Firebase
+        run: node scripts/check-firebase.cjs
+      - name: Criar projeto Android
+        run: |
+          npx --no-install cap add android
+          npx --no-install cap sync android
+      - name: Ícone e abertura
+        run: npx --yes @capacitor/assets@3.0.5 generate --android --iconBackgroundColor '#1f4fa3' --splashBackgroundColor '#1f4fa3'
+      - name: Versão do app
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          sed -i "s/versionCode 1$/versionCode ${RUN_NUMBER}/" android/app/build.gradle
+          sed -i "s/versionName \"1.0\"/versionName \"1.0.${RUN_NUMBER}\"/" android/app/build.gradle
+      - name: Compilar
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+      - name: Assinar e verificar APK
+        env:
+          APK_KEYSTORE_BASE64: ${{ secrets.APK_KEYSTORE_BASE64 }}
+          APK_KEYSTORE_PASSWORD: ${{ secrets.APK_KEYSTORE_PASSWORD }}
+          APK_KEY_ALIAS: ${{ secrets.APK_KEY_ALIAS }}
+          APK_KEY_PASSWORD: ${{ secrets.APK_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${APK_KEYSTORE_BASE64:?Configure o segredo da chave de assinatura}"
+          umask 077
+          KEYSTORE="$(mktemp)"
+          trap 'rm -f "$KEYSTORE"' EXIT
+          printf '%s' "$APK_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          TOOLS="$ANDROID_HOME/build-tools/34.0.0"
+          "$TOOLS/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/SNDJ-aligned.apk"
+          "$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$APK_KEY_ALIAS" --ks-pass env:APK_KEYSTORE_PASSWORD --key-pass env:APK_KEY_PASSWORD --out SNDJ.apk "$RUNNER_TEMP/SNDJ-aligned.apk"
+          "$TOOLS/apksigner" verify --verbose SNDJ.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SNDJ-apk
+          path: SNDJ.apk
+      - name: Publicar APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          TAG="v1.0.${RUN_NUMBER}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" SNDJ.apk --clobber
+          else
+            gh release create "$TAG" SNDJ.apk --target "$GITHUB_SHA" --title "SNDJ para Android ($TAG)" --notes "Baixe SNDJ.apk para instalar no Android." --latest
+          fi
