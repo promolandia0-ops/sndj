@@ -1,0 +1,22 @@
+name: Importar código do SNDJ
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/import-sndj.yml']
+permissions:
+  contents: write
+jobs:
+  importar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Conferir e importar ZIP revisado
+        run: |
+          set -euo pipefail
+          printf '%s\n' '9e29bf5f96630291fe97f048db82d7dcde848ea9edc5e9c15c9293184dbe7241  SNDJ-preparado.zip' | sha256sum -c
+          unzip -oq SNDJ-preparado.zip -x '.github/*'
+          test ! -d keystore
+          git rm -- SNDJ-preparado.zip
+          git add -- .gitignore README.md PUBLICAR.md assets capacitor.config.json firebase.json firestore.rules package-lock.json package.json scripts www
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Importar código fonte revisado do SNDJ'
+          git push origin HEAD:main
