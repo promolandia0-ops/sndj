@@ -2,7 +2,7 @@ name: Site e APK
 on:
   push:
     branches: [main]
-    paths: ['www/**', 'assets/**', 'package*.json', 'capacitor.config.json', 'scripts/**']
+    paths: ['www/**', 'assets/**', 'package*.json', 'capacitor.config.json', 'scripts/**', '.github/workflows/build.yml']
   workflow_dispatch:
 
 permissions: {}
@@ -33,7 +33,7 @@ jobs:
         uses: actions/deploy-pages@v4
   apk:
     name: Gerar APK Android
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
@@ -46,9 +46,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
-      - name: Instalar SDK
-        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      - name: Conferir SDK Android preinstalado
+        run: test -f "$ANDROID_HOME/platforms/android-34/android.jar" && test -x "$ANDROID_HOME/build-tools/34.0.0/apksigner"
       - name: Instalar dependências
         run: npm ci
       - name: Validar configuração do Firebase
@@ -83,7 +82,7 @@ jobs:
           printf '%s' "$APK_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
           TOOLS="$ANDROID_HOME/build-tools/34.0.0"
           "$TOOLS/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/SNDJ-aligned.apk"
-          "$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$APK_KEY_ALIAS" --ks-pass env:APK_KEYSTORE_PASSWORD --key-pass env:APK_KEY_PASSWORD --out SNDJ.apk "$RUNNER_TEMP/SNDJ-aligned.apk"
+          "$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-type JKS --ks-key-alias "$APK_KEY_ALIAS" --ks-pass env:APK_KEYSTORE_PASSWORD --key-pass env:APK_KEY_PASSWORD --out SNDJ.apk "$RUNNER_TEMP/SNDJ-aligned.apk"
           "$TOOLS/apksigner" verify --verbose SNDJ.apk
       - uses: actions/upload-artifact@v4
         with:
