@@ -1,0 +1,24 @@
+{
+  "name": "sndj",
+  "version": "1.0.0",
+  "description": "SNDJ - Sistema do Bar do João",
+  "scripts": {
+    "android:add": "cap add android",
+    "android:sync": "cap sync android",
+    "icons": "capacitor-assets generate --android"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/app": "^6.0.3",
+    "@capacitor/core": "^6.2.4",
+    "firebase": "^10.12.2",
+    "qrcode-generator": "^1.4.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.4"
+  },
+  "private": true
+}

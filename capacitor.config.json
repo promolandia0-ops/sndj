@@ -1,0 +1,6 @@
+{
+  "appId": "br.com.bardojoao.sndj",
+  "appName": "SNDJ",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}
