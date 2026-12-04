@@ -36,6 +36,8 @@ if(!TABS[view])view='pedidos';
 
 /* espera a gravação no servidor por até 1,5 s; sem internet ela fica guardada e segue depois */
 function w(p){return new Promise((res,rej)=>{let t=setTimeout(()=>{t=0;res()},1500);p.then(()=>{if(t){clearTimeout(t);res()}},e=>{if(t){clearTimeout(t);rej(e)}else fail(e)})})}
+let rid=null;
+const C=x=>db.collection('r/'+rid+'/'+x),Dd=x=>db.doc('r/'+rid+'/'+x);
 const AU=(...a)=>firebase.firestore.FieldValue.arrayUnion(...a);
 
 /* ---------- início ---------- */
@@ -46,11 +48,18 @@ function init(){
   try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
   auth.onAuthStateChanged(u=>{
     user=u;authReady=true;unsubAll();me=null;meReady=false;cfg=null;cfgReady=false;menu=[];orders=[];tickets=[];staff=[];tInit=false;rSub=null;rData=null;app.dataset.v='';dClose();
+    rid=null;
     if(u){if(view==='conta')view='pedidos'}else{render();return}
-    subs.push(db.collection('staff').doc(u.uid).onSnapshot(s=>{
-      me=s.exists?{id:u.uid,...s.data()}:null;meReady=true;
-      if(me&&!subscribed)subscribe();
-      render()},()=>{me=null;meReady=true;render()}));
+    subs.push(db.doc('users/'+u.uid).onSnapshot(us=>{
+      const r=us.exists?us.data().rid:null;
+      if(!r){rid=null;me=null;meReady=true;render();return}
+      if(r===rid)return;
+      rid=r;
+      subs.push(C('staff').doc(u.uid).onSnapshot(s=>{
+        me=s.exists?{id:u.uid,...s.data()}:null;meReady=true;
+        if(me&&!subscribed)subscribe();
+        render()},()=>{me=null;meReady=true;render()}));
+    },()=>{me=null;meReady=true;render()}));
     render();
   });
   const net=()=>{const n=$('#note');if(navigator.onLine)n.classList.add('hide');else{n.textContent='Sem internet: os pedidos ficam guardados neste aparelho e são enviados quando a conexão voltar.';n.classList.remove('hide')}};
@@ -66,11 +75,11 @@ function unsubAll(){subs.forEach(f=>{try{f()}catch(e){}});subs=[];subscribed=fal
 function subscribe(){
   subscribed=true;
   const err=e=>{if(e&&e.code==='permission-denied')return;toast('Erro ao ler os dados. Verifique a internet.')};
-  subs.push(db.doc('config/main').onSnapshot(s=>{cfg=s.exists?s.data():null;cfgReady=true;render()},e=>{cfgReady=true;err(e);render()}));
-  subs.push(db.collection('menu').onSnapshot(s=>{menu=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.cat||'').localeCompare(b.cat||'')||String(a.name).localeCompare(b.name));render()},err));
-  subs.push(db.collection('orders').onSnapshot(s=>{orders=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.openedAt-b.openedAt);render()},err));
-  subs.push(db.collection('staff').onSnapshot(s=>{staff=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.name).localeCompare(b.name));if(view==='equipe')render()},err));
-  subs.push(db.collection('tickets').onSnapshot(s=>{
+  subs.push(Dd('config/main').onSnapshot(s=>{cfg=s.exists?s.data():null;cfgReady=true;render()},e=>{cfgReady=true;err(e);render()}));
+  subs.push(C('menu').onSnapshot(s=>{menu=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.cat||'').localeCompare(b.cat||'')||String(a.name).localeCompare(b.name));render()},err));
+  subs.push(C('orders').onSnapshot(s=>{orders=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.openedAt-b.openedAt);render()},err));
+  subs.push(C('staff').onSnapshot(s=>{staff=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.name).localeCompare(b.name));if(view==='equipe')render()},err));
+  subs.push(C('tickets').onSnapshot(s=>{
     const old=new Map(tickets.map(k=>[k.id,k.status]));
     tickets=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.at-b.at);
     if(tInit&&me){for(const k of tickets){const o=old.get(k.id);
@@ -114,20 +123,64 @@ function render(){
 }
 
 /* ---------- entrar / criar conta ---------- */
+let authMode='login';
 function vAuth(){
   $('#barName').textContent='SNDJ';$('#avatar').textContent='S';
-  shell('auth:login',`<div class="center"><form class="card" id="lf"><h1>Entrar</h1><p class="mut">Entre com o e-mail e a senha da sua conta no SNDJ.</p><div class="fg1">
+  const cad=authMode==='cadastro';
+  shell('auth:'+authMode,`<div class="center"><form class="card" id="${cad?'cf':'lf'}">
+  <div class="seg2"><button type="button" class="${cad?'':'on'}" data-a="amode" data-v="login">Entrar</button><button type="button" class="${cad?'on':''}" data-a="amode" data-v="cadastro">Criar conta</button></div>
+  ${cad?`<h1>Criar conta</h1><p class="mut">Crie a conta do dono e o seu restaurante. Depois é só entrar com o e-mail e a senha.</p><div class="fg1">
+  <label>Seu nome<input id="c-n" autocomplete="name" required maxlength="30"></label>
+  <label>Nome do restaurante<input id="c-r" required maxlength="40" placeholder="Ex.: Bar do João"></label>
+  <label>E-mail<input id="c-e" type="email" autocomplete="email" required></label>
+  <label>Senha (mínimo 6)<input id="c-p" type="password" autocomplete="new-password" required minlength="6"></label>
+  <label>Repita a senha<input id="c-p2" type="password" autocomplete="new-password" required minlength="6"></label></div>
+  <button class="btn p" type="submit" style="width:100%;margin-top:16px">Criar conta</button>
+  <div class="bar" style="margin:14px 0 0"><span class="mut">Já tem conta?</span><button type="button" class="lk" data-a="amode" data-v="login">Entrar</button></div>`
+  :`<h1>Entrar</h1><p class="mut">Entre com o e-mail e a senha da sua conta.</p><div class="fg1">
   <label>E-mail<input id="l-e" type="email" autocomplete="email" required></label>
   <label>Senha<input id="l-p" type="password" autocomplete="current-password" required minlength="6"></label></div>
   <button class="btn p" type="submit" style="width:100%;margin-top:16px">Entrar</button>
-  <div class="bar" style="margin:14px 0 0"><button type="button" class="lk" data-a="esqueci">Esqueci minha senha</button></div></form></div>`);
+  <div class="bar" style="margin:14px 0 0"><button type="button" class="lk" data-a="esqueci">Esqueci minha senha</button><span class="mut">·</span><button type="button" class="lk" data-a="amode" data-v="cadastro">Criar conta</button></div>`}
+  </form></div>`);
 }
 async function doAuth(){
   const e=$('#l-e').value.trim(),p=$('#l-p').value;if(busy)return;
-  busy=true;try{await auth.signInWithEmailAndPassword(e,p)}catch(err){fail(err)}finally{busy=false}
+  busy=true;try{await auth.signInWithEmailAndPassword(e,p)}catch(err){
+    if(err&&(err.code==='auth/invalid-credential'||err.code==='auth/user-not-found'||err.code==='auth/wrong-password'||err.code==='auth/invalid-login-credentials'))
+      toast('E-mail ou senha errados. Se ainda não tem conta, toque em Criar conta.',5000);
+    else fail(err)}finally{busy=false}
+}
+/* cria a conta do dono + o restaurante dele (cada conta de dono tem o seu restaurante, como no Waiterio) */
+async function criarRestaurante(u,nome,restaurante){
+  await db.doc('users/'+u.uid).set({rid:u.uid,role:'gerente',email:u.email||'',name:nome,at:Date.now()});
+  rid=u.uid;
+  await C('staff').doc(u.uid).set({name:nome,role:'gerente',email:u.email||'',at:Date.now()});
+  await Dd('config/main').set({name:restaurante||'Meu restaurante',tables:12,service:10,pixKey:'',pixName:'',pixCity:''});
+  const b=db.batch();for(const [name,c,price,dest] of SAMPLE)b.set(C('menu').doc(),{name,cat:c,price,dest,on:true});await b.commit();
+}
+async function doCadastro(){
+  if(busy)return;
+  const nome=$('#c-n').value.trim(),rest=$('#c-r').value.trim(),e=$('#c-e').value.trim().toLowerCase(),p=$('#c-p').value,p2=$('#c-p2').value;
+  if(p!==p2)return toast('As senhas não são iguais');
+  if(p.length<6)return toast('A senha precisa ter pelo menos 6 caracteres');
+  busy=true;
+  try{
+    const cred=await auth.createUserWithEmailAndPassword(e,p);
+    try{await criarRestaurante(cred.user,nome,rest)}catch(err){fail(err)}
+    view='pedidos';toast('Conta criada! Bem-vindo, '+nome+'.',4000);
+  }catch(err){
+    if(err&&err.code==='auth/email-already-in-use'){authMode='login';render();setTimeout(()=>{const x=$('#l-e');if(x)x.value=e},0);toast('Esse e-mail já tem conta. Entre com a sua senha.',5000)}
+    else if(err&&err.code==='auth/invalid-email')toast('E-mail inválido');
+    else if(err&&err.code==='auth/weak-password')toast('Senha fraca: use pelo menos 6 caracteres');
+    else fail(err)}
+  finally{busy=false}
 }
 function vNoAccess(){
-  shell('noaccess',`<div class="center"><div class="card"><h1>Acesso não liberado</h1><p class="mut">Sua conta não está na equipe. Peça para o gerente liberar seu acesso.</p><button class="btn l" type="button" data-a="logout">Sair</button></div></div>`);
+  shell('noaccess',`<div class="center"><div class="card"><h1>Sua conta ainda não tem restaurante</h1><p class="mut">Se você é dono, crie o seu restaurante agora. Se é garçom ou cozinha, peça para o gerente cadastrar você em Equipe.</p>
+  <label style="display:block;margin:12px 0">Nome do restaurante<input id="nr-r" maxlength="40" placeholder="Ex.: Bar do João"></label>
+  <button class="btn p" type="button" data-a="novorest" style="width:100%">Criar meu restaurante</button>
+  <button class="btn l" type="button" data-a="logout" style="width:100%;margin-top:8px">Sair</button></div></div>`);
 }
 
 /* ---------- configuração inicial ---------- */
@@ -144,8 +197,8 @@ function vSetup(){
 async function doSetup(){
   if(busy||me?.role!=='gerente')return;busy=true;
   try{
-    await db.doc('config/main').set({name:$('#s-n').value.trim()||'Bar do João',tables:Math.max(1,Math.min(200,+$('#s-m').value||12)),service:+$('#s-s').value||0,pixKey:'',pixName:'',pixCity:''});
-    if($('#s-x')&&$('#s-x').checked){const b=db.batch();for(const [name,c,price,dest] of SAMPLE)b.set(db.collection('menu').doc(),{name,cat:c,price,dest,on:true});await b.commit()}
+    await Dd('config/main').set({name:$('#s-n').value.trim()||'Bar do João',tables:Math.max(1,Math.min(200,+$('#s-m').value||12)),service:+$('#s-s').value||0,pixKey:'',pixName:'',pixCity:''});
+    if($('#s-x')&&$('#s-x').checked){const b=db.batch();for(const [name,c,price,dest] of SAMPLE)b.set(C('menu').doc(),{name,cat:c,price,dest,on:true});await b.commit()}
     view='pedidos';
   }catch(e){fail(e)}finally{busy=false}
 }
@@ -213,10 +266,10 @@ async function enviar(){
   const t=cur,c=carts[t]||[];if(!c.length||busy)return;busy=true;
   try{
     const now=Date.now(),refs={};
-    const items=c.map(i=>{const r=i.dest==='nada'?null:(refs[i.dest]||(refs[i.dest]=db.collection('tickets').doc()));const x={k:i.k,mid:i.mid,name:i.name,price:i.price,qty:i.qty,dest:i.dest,tk:r?r.id:'',at:now,by:me.name};if(i.note)x.note=i.note;if(i.extra)x.extra=i.extra;return x});
+    const items=c.map(i=>{const r=i.dest==='nada'?null:(refs[i.dest]||(refs[i.dest]=C('tickets').doc()));const x={k:i.k,mid:i.mid,name:i.name,price:i.price,qty:i.qty,dest:i.dest,tk:r?r.id:'',at:now,by:me.name};if(i.note)x.note=i.note;if(i.extra)x.extra=i.extra;return x});
     const o=ord(t);let oid;
-    if(o){await w(db.doc('orders/'+o.id).update({items:AU(...items)}));oid=o.id}
-    else{const r=db.collection('orders').doc();await w(r.set({table:t,items,openedAt:now,waiter:me.name,service:(+cfg.service||0)>0,discount:0,payments:[],people:1}));oid=r.id}
+    if(o){await w(Dd('orders/'+o.id).update({items:AU(...items)}));oid=o.id}
+    else{const r=C('orders').doc();await w(r.set({table:t,items,openedAt:now,waiter:me.name,service:(+cfg.service||0)>0,discount:0,payments:[],people:1}));oid=r.id}
     for(const [d,r] of Object.entries(refs))await w(r.set({order:oid,table:t,waiter:me.name,dest:d,items:items.filter(i=>i.dest===d).map(i=>({name:i.name,qty:i.qty,note:i.note||''})),status:'new',at:now}));
     carts[t]=[];saveCarts();const ds=Object.keys(refs).map(d=>DEST[d].toLowerCase());
     toast('Pedido enviado'+(ds.length?' para '+ds.join(' e '):''));pane='com';render();
@@ -229,11 +282,11 @@ async function cancelItem(k){
   if(paidKeys(o).has(k))return toast('Esse item já foi pago. Remova o pagamento antes.');
   ask(`Cancelar ${x.qty} ${x.name}?`,'Cancelar item',async()=>{
     try{const items=o.items.filter(i=>i.k!==k);
-      if(!items.length&&!(o.payments||[]).length)await w(db.doc('orders/'+o.id).delete());
-      else await w(db.doc('orders/'+o.id).update({items,canceled:AU({...x,cBy:me.name,cAt:Date.now()})}));
+      if(!items.length&&!(o.payments||[]).length)await w(Dd('orders/'+o.id).delete());
+      else await w(Dd('orders/'+o.id).update({items,canceled:AU({...x,cBy:me.name,cAt:Date.now()})}));
       const t=x.tk&&tickets.find(z=>z.id===x.tk);
       if(t&&t.status!=='done'){const its=t.items.slice(),j=its.findIndex(y=>y.name===x.name&&y.qty===x.qty&&(y.note||'')===(x.note||''));
-        if(j>=0){its.splice(j,1);if(its.length)await w(db.doc('tickets/'+t.id).update({items:its}));else await w(db.doc('tickets/'+t.id).delete())}}
+        if(j>=0){its.splice(j,1);if(its.length)await w(Dd('tickets/'+t.id).update({items:its}));else await w(Dd('tickets/'+t.id).delete())}}
       toast('Item cancelado');
     }catch(e){fail(e)}});
 }
@@ -241,9 +294,9 @@ function dlgTransf(){dOpen(`<h2>Trocar ou juntar ${esc(lbl(cur))}</h2><p class="
 async function transf(){
   const to=($('#tr').value||'').trim().replace(/^mesa\s+/i,'');if(!to||to===cur)return dClose();
   try{const o=ord(cur),dst=ord(to);
-    if(o){if(dst){await w(db.doc('orders/'+dst.id).update({items:AU(...o.items),payments:AU(...(o.payments||[]))}));await w(db.doc('orders/'+o.id).delete())}
-      else await w(db.doc('orders/'+o.id).update({table:to}));
-      for(const k of tickets.filter(z=>z.order===o.id&&z.status!=='done'))await w(db.doc('tickets/'+k.id).update(dst?{table:to,order:dst.id}:{table:to}))}
+    if(o){if(dst){await w(Dd('orders/'+dst.id).update({items:AU(...o.items),payments:AU(...(o.payments||[]))}));await w(Dd('orders/'+o.id).delete())}
+      else await w(Dd('orders/'+o.id).update({table:to}));
+      for(const k of tickets.filter(z=>z.order===o.id&&z.status!=='done'))await w(Dd('tickets/'+k.id).update(dst?{table:to,order:dst.id}:{table:to}))}
     if(carts[cur]&&carts[cur].length){carts[to]=[...(carts[to]||[]),...carts[cur]];delete carts[cur];saveCarts()}
     toast(lbl(cur)+' → '+lbl(to));const was=view;cur=to;dClose();if(was==='pedido')app.dataset.v='';render();
   }catch(e){fail(e)}
@@ -290,12 +343,12 @@ async function addPay(){
   const p={m:pay.m,v,at:Date.now(),by:me.name};
   if(pay.m==='Fiado'){const c=($('#c-f').value||'').trim();if(!c)return toast('Informe o nome do cliente do fiado');p.cli=c}
   if(troco)p.troco=troco;if(pay.sel.length)p.keys=pay.sel.slice();
-  busy=true;try{await w(db.doc('orders/'+o.id).update({payments:AU(p)}));pay={m:pay.m,sel:[],recv:'',cli:'',fresh:true};toast(p.m+' '+brl(v)+' registrado'+(troco?' · troco '+brl(troco):''))}catch(e){fail(e)}finally{busy=false}
+  busy=true;try{await w(Dd('orders/'+o.id).update({payments:AU(p)}));pay={m:pay.m,sel:[],recv:'',cli:'',fresh:true};toast(p.m+' '+brl(v)+' registrado'+(troco?' · troco '+brl(troco):''))}catch(e){fail(e)}finally{busy=false}
 }
 async function finalizar(){
   const o=ord(cur);if(!o||busy)return;busy=true;const tt=totals(o),now=Date.now(),d=bizDay(now);
   try{const rec={...o,sub:tt.sub,svc:tt.svc,disc:tt.disc,total:tt.total,paid:tt.paid,closedAt:now,closedBy:me.name,day:d,svcRate:o.service?+cfg.service||0:0};delete rec.id;
-    const b=db.batch();b.set(db.doc(`sales/${d}/orders/${o.id}`),rec);b.delete(db.doc('orders/'+o.id));await w(b.commit());
+    const b=db.batch();b.set(Dd(`sales/${d}/orders/${o.id}`),rec);b.delete(Dd('orders/'+o.id));await w(b.commit());
     const t=cur;dClose();toast(lbl(t)+' liberada');go(back==='pedido'?'pedidos':back);
   }catch(e){fail(e)}finally{busy=false}
 }
@@ -328,7 +381,7 @@ function vCozinha(){
 
 /* ---------- relatórios ---------- */
 function subRep(){if(rSub===rDay)return;if(rUnsub)rUnsub();rSub=rDay;rData=null;
-  rUnsub=db.collection(`sales/${rDay}/orders`).onSnapshot(s=>{rData=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.closedAt-b.closedAt);if(view==='relatorios')fillRep()},e=>{rData=[];fail(e);if(view==='relatorios')fillRep()})}
+  rUnsub=C(`sales/${rDay}/orders`).onSnapshot(s=>{rData=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.closedAt-b.closedAt);if(view==='relatorios')fillRep()},e=>{rData=[];fail(e);if(view==='relatorios')fillRep()})}
 function vRel(){
   shell('relatorios',`<div class="wrap"><div class="bar"><h1>Relatórios</h1><label style="width:auto">Dia<input type="date" id="r-d" value="${rDay}" style="width:auto"></label><button class="btn p" data-a="csv">Exportar CSV</button></div><p class="mut" style="margin:-6px 0 14px;font-size:14px">O dia vira às 5h da manhã, então a madrugada conta no dia anterior.</p><div id="rep"></div></div>`);
   subRep();fillRep();
@@ -372,7 +425,7 @@ function mEdit(id){const m=menu.find(x=>x.id===id);if(!m)return;edit=id;$('#f-n'
 function mReset(){edit=null;$('#mf').reset();$('#mft').textContent='Novo item';$('#f-x').classList.add('hide')}
 async function mSave(){
   const d={name:$('#f-n').value.trim(),cat:$('#f-c').value.trim()||'Outros',price:r2($('#f-p').value),dest:$('#f-d').value};if(!d.name)return;
-  try{if(edit){const m=menu.find(x=>x.id===edit);await w(db.doc('menu/'+edit).set({...d,on:m?m.on!==false:true}))}else await w(db.collection('menu').doc().set({...d,on:true}));toast(edit?'Item atualizado':'Item adicionado');mReset();$('#f-n').focus()}catch(e){fail(e)}
+  try{if(edit){const m=menu.find(x=>x.id===edit);await w(Dd('menu/'+edit).set({...d,on:m?m.on!==false:true}))}else await w(C('menu').doc().set({...d,on:true}));toast(edit?'Item atualizado':'Item adicionado');mReset();$('#f-n').focus()}catch(e){fail(e)}
 }
 
 /* ---------- equipe ---------- */
@@ -389,7 +442,8 @@ async function addStaff(){
   busy=true;let sec=null;
   try{sec=firebase.apps.find(a=>a.name==='cadastro')||firebase.initializeApp(FB,'cadastro');
     const cred=await sec.auth().createUserWithEmailAndPassword(email,pw);
-    await db.collection('staff').doc(cred.user.uid).set({name,role,email,at:Date.now()});
+    await db.doc('users/'+cred.user.uid).set({rid,role,email,name,at:Date.now()});
+    await C('staff').doc(cred.user.uid).set({name,role,email,at:Date.now()});
     await sec.auth().signOut();toast(name+' cadastrado. Entra com '+email);$('#ef').reset();
   }catch(e){if(e&&e.code==='auth/email-already-in-use')toast('Esse e-mail já tem conta no sistema. Se a pessoa foi removida antes, cadastre com outro e-mail.');else fail(e)}
   finally{busy=false;try{sec&&sec.auth().signOut()}catch(e){}}
@@ -414,7 +468,7 @@ function vConta(){
   <div class="pnl"><h3>Aviso sonoro</h3><p class="mut" style="margin-top:0">Toca quando um pedido chega na cozinha ou quando fica pronto. Precisa ser ligado em cada aparelho, toda vez que abrir.</p><button class="btn ${audio?'g':'l'}" data-a="som">${audio?'Som ligado':'Ligar som'}</button></div>
   <div class="pnl"><h3>Sobre o SNDJ</h3><p class="mut" style="margin:0">Sistema do ${esc(cfg.name||'Bar do João')}. Site e app ficam conectados em tempo real. Sem internet, os pedidos ficam guardados no aparelho e são enviados quando a conexão voltar. Não emite nota fiscal (NFC-e).</p></div>`;
 }
-async function saveCfg(ch){try{await w(db.doc('config/main').set({...cfg,...ch}));return true}catch(e){fail(e);return false}}
+async function saveCfg(ch){try{await w(Dd('config/main').set({...cfg,...ch}));return true}catch(e){fail(e);return false}}
 
 /* ---------- diálogo, aviso, som ---------- */
 function dOpen(h,kind='',keep){const fresh=!$('#dlg');dlgKind=kind;let d=$('#dlg');
@@ -436,9 +490,11 @@ document.addEventListener('click',async e=>{
   const d=b.dataset,a=d.a;if(!a)return;
   switch(a){
   case'tab':go(d.v);break;
-  case'logout':dClose();auth.signOut();break;
-  case'esqueci':{const em=($('#l-e').value||'').trim();if(!em)return toast('Digite seu e-mail primeiro');try{await auth.sendPasswordResetEmail(em);toast('Enviamos um link para '+em+' criar uma nova senha.',4000)}catch(err){fail(err)}break}
-  case'minhasenha':try{await auth.sendPasswordResetEmail(user.email);toast('Enviamos um link para '+user.email+' criar uma nova senha.',4000)}catch(err){fail(err)}break;
+  case'logout':dClose();authMode='login';auth.signOut();break;
+  case'amode':authMode=d.v;render();break;
+  case'novorest':{if(busy)break;busy=true;try{await criarRestaurante(user,(user.email||'Dono').split('@')[0],($('#nr-r').value||'').trim());view='pedidos'}catch(err){fail(err)}finally{busy=false}break}
+  case'esqueci':{const em=($('#l-e').value||'').trim();if(!em)return toast('Digite seu e-mail primeiro');try{await auth.sendPasswordResetEmail(em);toast('Se '+em+' tiver conta, chega um link em até 5 minutos. Olhe também o Spam / Lixo eletrônico. Não tem conta? Toque em Criar conta.',7000)}catch(err){if(err&&err.code==='auth/user-not-found')toast('Não existe conta com esse e-mail. Toque em Criar conta.',5000);else fail(err)}break}
+  case'minhasenha':try{await auth.sendPasswordResetEmail(user.email);toast('Enviamos um link para '+user.email+' criar uma nova senha. Olhe também o Spam.',5000)}catch(err){fail(err)}break;
   case'som':som();break;
   case'novo':dlgNovo();break;
   case'avt':openTable(d.t);break;
@@ -465,22 +521,22 @@ document.addEventListener('click',async e=>{
   case'pm':if($('#c-f'))pay.cli=$('#c-f').value;pay.m=d.m;drawConta();break;
   case'parte':{const o=ord(cur);if(!o)return;const tt=totals(o);$('#c-v').value=Math.min(tt.rest,r2(tt.total/Math.max(1,+o.people||1))).toFixed(2);trocoUpd();break}
   case'addpay':addPay();break;
-  case'rmpay':{const o=ord(cur);if(!o)return;const p=(o.payments||[]).slice();p.splice(+d.i,1);try{await w(db.doc('orders/'+o.id).update({payments:p}))}catch(err){fail(err)}break}
+  case'rmpay':{const o=ord(cur);if(!o)return;const p=(o.payments||[]).slice();p.splice(+d.i,1);try{await w(Dd('orders/'+o.id).update({payments:p}))}catch(err){fail(err)}break}
   case'finalizar':finalizar();break;
   case'copiar':{const o=ord(cur);if(o)copy(recibo(o),'Conta copiada');break}
   case'imprimir':{const o=ord(cur);if(o)printText(recibo(o));break}
   case'cpix':{const el=$('#qr');if(el&&el.dataset.code)copy(el.dataset.code,'Pix copia e cola copiado');break}
   case'kf':kdsF=d.k;LS.set('sndj-kds',kdsF);vCozinha();break;
-  case'tk':try{if(d.s==='done')await w(db.doc('tickets/'+d.id).delete());else await w(db.doc('tickets/'+d.id).update({status:d.s,[d.s+'At']:Date.now()}))}catch(err){fail(err)}break;
+  case'tk':try{if(d.s==='done')await w(Dd('tickets/'+d.id).delete());else await w(Dd('tickets/'+d.id).update({status:d.s,[d.s+'At']:Date.now()}))}catch(err){fail(err)}break;
   case'tkprt':{const k=tickets.find(x=>x.id===d.id);if(k)printText([lbl(k.table).toUpperCase(),`${hhmm(k.at)} · ${k.waiter||''} · ${DEST[k.dest]||''}`,'------------------------',...(k.items||[]).map(i=>`${i.qty} ${i.name}${i.note?'\n   > '+i.note:''}`)].join('\n'));break}
   case'csv':exportCSV();break;
   case'sale':{const o=rData&&rData.find(x=>x.id===d.id);if(o)dOpen(`<h2>${esc(lbl(o.table))} · ${hhmm(o.closedAt)}</h2><pre class="rc">${esc(recibo(o,{sub:o.sub,svc:o.svc,disc:o.disc,total:o.total},o.svcRate??cfg.service))}</pre><p class="mut" style="font-size:14px">Aberta por ${esc(o.waiter||'')}, fechada por ${esc(o.closedBy||'')}.</p><div class="acts" style="grid-template-columns:repeat(auto-fit,minmax(110px,1fr))"><button class="btn l" data-a="close">Fechar</button>${NATIVE?'':`<button class="btn l" data-a="prsale" data-id="${esc(o.id)}">Imprimir</button>`}<button class="btn p" data-a="cpsale" data-id="${esc(o.id)}">Copiar</button></div>`);break}
   case'cpsale':case'prsale':{const o=rData&&rData.find(x=>x.id===d.id);if(!o)return;const txt=recibo(o,{sub:o.sub,svc:o.svc,disc:o.disc,total:o.total},o.svcRate??cfg.service);if(a==='cpsale')copy(txt,'Recibo copiado');else printText(txt);break}
   case'medit':mEdit(d.id);break;
   case'fx':mReset();break;
-  case'mtog':{const m=menu.find(x=>x.id===d.id);if(m)try{await w(db.doc('menu/'+m.id).update({on:m.on===false}))}catch(err){fail(err)}break}
-  case'mdel':{const m=menu.find(x=>x.id===d.id);if(m)ask(`Excluir “${m.name}” do menu?`,'Excluir',async()=>{try{await w(db.doc('menu/'+m.id).delete());if(edit===m.id)mReset()}catch(err){fail(err)}});break}
-  case'sdel':{const s=staff.find(x=>x.id===d.id);if(s)ask(`Remover ${s.name} da equipe? Ele não vai mais conseguir entrar.`,'Remover',async()=>{try{await w(db.collection('staff').doc(s.id).delete());toast(s.name+' removido')}catch(err){fail(err)}});break}
+  case'mtog':{const m=menu.find(x=>x.id===d.id);if(m)try{await w(Dd('menu/'+m.id).update({on:m.on===false}))}catch(err){fail(err)}break}
+  case'mdel':{const m=menu.find(x=>x.id===d.id);if(m)ask(`Excluir “${m.name}” do menu?`,'Excluir',async()=>{try{await w(Dd('menu/'+m.id).delete());if(edit===m.id)mReset()}catch(err){fail(err)}});break}
+  case'sdel':{const s=staff.find(x=>x.id===d.id);if(s)ask(`Remover ${s.name} da equipe? Ele não vai mais conseguir entrar.`,'Remover',async()=>{try{await w(C('staff').doc(s.id).delete());try{await db.doc('users/'+s.id).delete()}catch(e){}toast(s.name+' removido')}catch(err){fail(err)}});break}
   case'sreset':{const s=staff.find(x=>x.id===d.id);if(s&&s.email)try{await auth.sendPasswordResetEmail(s.email);toast('Link de nova senha enviado para '+s.email,4000)}catch(err){fail(err)}break}
   case'askok':{const f=askFn;askFn=null;dClose();if(f)f();break}
   case'close':dClose();break;
@@ -492,15 +548,16 @@ document.addEventListener('input',e=>{const id=e.target.id;
   else if(id==='c-f')pay.cli=e.target.value});
 document.addEventListener('change',async e=>{const id=e.target.id,o=dlgKind==='conta'&&ord(cur);
   try{
-    if(id==='c-s'&&o)await w(db.doc('orders/'+o.id).update({service:e.target.checked}));
-    else if(id==='c-d'&&o)await w(db.doc('orders/'+o.id).update({discount:Math.max(0,r2(e.target.value))}));
-    else if(id==='c-p'&&o)await w(db.doc('orders/'+o.id).update({people:Math.max(1,Math.min(50,Math.round(+e.target.value||1)))}));
+    if(id==='c-s'&&o)await w(Dd('orders/'+o.id).update({service:e.target.checked}));
+    else if(id==='c-d'&&o)await w(Dd('orders/'+o.id).update({discount:Math.max(0,r2(e.target.value))}));
+    else if(id==='c-p'&&o)await w(Dd('orders/'+o.id).update({people:Math.max(1,Math.min(50,Math.round(+e.target.value||1)))}));
     else if(id==='r-d'&&e.target.value){rDay=e.target.value;subRep();fillRep()}
-    else if(e.target.dataset.role){await w(db.collection('staff').doc(e.target.dataset.role).update({role:e.target.value}));toast('Função atualizada')}
+    else if(e.target.dataset.role){await w(C('staff').doc(e.target.dataset.role).update({role:e.target.value}));toast('Função atualizada')}
   }catch(err){fail(err)}
 });
 document.addEventListener('submit',async e=>{e.preventDefault();const id=e.target.id;
   if(id==='lf')doAuth();
+  else if(id==='cf')doCadastro();
   else if(id==='sf')doSetup();
   else if(id==='mf')mSave();
   else if(id==='ef')addStaff();

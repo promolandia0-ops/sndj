@@ -1,31 +1,42 @@
 rules_version = '2';
-// Regras do SNDJ: só quem está na Equipe lê e grava. Só gerente mexe em menu, equipe e dados do bar.
+// SNDJ: cada conta de dono tem o seu restaurante (r/{rid}). Só quem está na equipe do restaurante lê e grava.
 service cloud.firestore {
   match /databases/{database}/documents {
     function logado() { return request.auth != null; }
-    function equipe() { return logado() && exists(/databases/$(database)/documents/staff/$(request.auth.uid)); }
-    function gerente() { return equipe() && get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role == 'gerente'; }
-    function sistemaNovo() { return !exists(/databases/$(database)/documents/config/main); }
+    function membro(rid) { return logado() && exists(/databases/$(database)/documents/r/$(rid)/staff/$(request.auth.uid)); }
+    function gerente(rid) { return membro(rid) && get(/databases/$(database)/documents/r/$(rid)/staff/$(request.auth.uid)).data.role == 'gerente'; }
 
-    match /staff/{uid} {
-      allow read: if equipe() || (logado() && request.auth.uid == uid);
-      // A conta dona inicial é provisionada pelo administrador no console.
-      allow create, update, delete: if gerente();
+    // índice: em qual restaurante cada conta trabalha
+    match /users/{uid} {
+      allow read: if logado() && request.auth.uid == uid;
+      // dono criando o próprio restaurante (rid = o próprio uid)
+      allow create: if logado() && request.auth.uid == uid && request.resource.data.rid == uid && request.resource.data.role == 'gerente'
+                    || gerente(request.resource.data.rid);
+      allow update: if gerente(resource.data.rid) && request.resource.data.rid == resource.data.rid;
+      allow delete: if gerente(resource.data.rid);
     }
-    match /config/main {
-      allow read: if equipe();
-      allow create: if gerente() && sistemaNovo();
-      allow update: if gerente();
-    }
-    match /menu/{id} {
-      allow read: if equipe();
-      allow write: if gerente();
-    }
-    match /orders/{id} { allow read, write: if equipe(); }
-    match /tickets/{id} { allow read, write: if equipe(); }
-    match /sales/{dia}/orders/{id} {
-      allow read, create: if equipe();
-      allow update, delete: if gerente();
+
+    match /r/{rid} {
+      match /staff/{uid} {
+        allow read: if membro(rid) || (logado() && request.auth.uid == uid);
+        allow create: if (logado() && rid == request.auth.uid && uid == request.auth.uid && request.resource.data.role == 'gerente')
+                      || gerente(rid);
+        allow update, delete: if gerente(rid);
+      }
+      match /config/{doc} {
+        allow read: if membro(rid);
+        allow write: if gerente(rid);
+      }
+      match /menu/{id} {
+        allow read: if membro(rid);
+        allow write: if gerente(rid);
+      }
+      match /orders/{id} { allow read, write: if membro(rid); }
+      match /tickets/{id} { allow read, write: if membro(rid); }
+      match /sales/{dia}/orders/{id} {
+        allow read, create: if membro(rid);
+        allow update, delete: if gerente(rid);
+      }
     }
   }
 }
