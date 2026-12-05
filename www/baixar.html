@@ -258,13 +258,38 @@ header.encolhe{padding-top:inherit;padding-bottom:inherit;box-shadow:none}
 .selo .emblema{flex:none}
 @media(max-width:440px){header .in{gap:10px}.marca{font-size:clamp(18px,5.5vw,25px);gap:8px}.marca img{height:34px}nav .pill{padding:8px 12px;white-space:nowrap}}
 
+
+/* Vídeo de demonstração: sem baixar o MP4 antes de tocar. */
+.demo{scroll-margin-top:64px;background:radial-gradient(ellipse at 10% 10%,#172c4a 0%,transparent 60%),var(--bg);border-block:1px solid var(--line)}
+.demo .in{display:grid;grid-template-columns:minmax(235px,.72fr) minmax(0,1.35fr);align-items:center;gap:clamp(24px,5vw,72px)}
+.demo-lead{min-width:0}
+.demo-label{display:inline-flex;align-items:center;gap:8px;color:var(--tom);font:800 11px/1.2 "Plus Jakarta Sans",system-ui,sans-serif;letter-spacing:.17em;text-transform:uppercase;margin:0 0 13px}
+.demo-label::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--tom);box-shadow:0 0 0 4px #a1caff20}
+.demo h2{font-size:clamp(46px,5.2vw,75px);max-width:12ch}.demo h2 em{color:var(--tom);font-style:normal}
+.demo p:not(.demo-label){color:var(--soft);margin:16px 0 0;max-width:37ch}
+.demo-frame{margin:0;min-width:0}.demo-player{position:relative;overflow:hidden;isolation:isolate;width:100%;aspect-ratio:16/9;background:#091426;border-radius:22px;border:1px solid #456387;box-shadow:0 22px 50px -27px #050b16e6}
+.demo-player video,.demo-cover{width:100%;height:100%;display:block;object-fit:contain}
+.demo-cover{position:absolute;inset:0;overflow:hidden;border:0;background:#0b1830;color:#fff;cursor:pointer;padding:0;font:inherit;display:grid;place-items:center}
+.demo-cover[hidden]{display:none}
+.demo-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .35s ease-out}
+.demo-cover::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#07142791,transparent 38%),#07142728;pointer-events:none}
+.demo-play{z-index:1;display:grid;place-items:center;width:clamp(46px,5.2vw,74px);aspect-ratio:1;border:1px solid #dcecff;border-radius:50%;background:#a1caff;color:#091c39;box-shadow:0 9px 36px #030a1c80;transition:transform .22s ease-out}
+.demo-play svg{width:36%;height:auto;margin-left:4%;fill:currentColor}
+.demo-cover:focus-visible{outline:3px solid white;outline-offset:-6px}
+@media(hover:hover){.demo-cover:hover .demo-play{transform:scale(1.09)}.demo-cover:hover img{transform:scale(1.025)}}
+.demo-cover:active .demo-play{transform:scale(.94)}
+.demo-time{position:absolute;right:12px;bottom:10px;z-index:1;background:#091427d9;border:1px solid #466181;border-radius:999px;padding:3px 9px;color:#fff;font:650 12px/1.4 system-ui,sans-serif}
+.demo-frame figcaption{color:var(--soft);font-size:13px;display:flex;justify-content:space-between;gap:12px;margin-top:11px;flex-wrap:wrap}
+.demo-frame figcaption a,.ver-demo{color:var(--tom);text-underline-offset:4px}
+.ver-demo svg{width:13px;height:13px;fill:currentColor}.ver-demo{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:700;margin-top:3px}
+@media(max-width:760px){.demo .in{grid-template-columns:1fr;gap:21px}.demo h2{max-width:none}.demo-lead p:not(.demo-label){margin-top:12px}.demo-player{border-radius:16px}}
 </style>
 </head>
 <body>
 
 <header><div class="in">
   <a class="marca" href="#"><img src="./sbdj-simbolo.svg" alt="" width="40" height="40"><span>Practical <b>System</b></span></a>
-  <nav><a href="#plataformas">Plataformas</a><a href="#como">Como funciona</a><a href="#recursos">Recursos</a><a href="#duvidas">Dúvidas</a><a class="pill" href="#plataformas">Baixar</a></nav>
+  <nav><a href="#plataformas">Plataformas</a><a href="#video">Vídeo</a><a href="#como">Como funciona</a><a href="#recursos">Recursos</a><a href="#duvidas">Dúvidas</a><a class="pill" href="#plataformas">Baixar</a></nav>
 </div></header>
 
 <section class="hero band"><div class="in">
@@ -275,6 +300,7 @@ header.encolhe{padding-top:inherit;padding-bottom:inherit;box-shadow:none}
     <div class="baixar" data-botoes></div>
     <noscript><a class="btn" href="./">Abrir no iPhone ou iPad</a></noscript>
     <p class="detect" id="detect"></p>
+    <a class="ver-demo" href="#video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg><span>Ver demonstração de 17 segundos</span></a>
   </div>
   <div class="cena" aria-label="O Practical System aberto no salão, com um pedido indo para a cozinha">
     <div class="fone"><div class="tela">
@@ -309,6 +335,27 @@ header.encolhe{padding-top:inherit;padding-bottom:inherit;box-shadow:none}
 <section class="band" id="plataformas"><div class="in">
   <div class="sec-t"><h2>Escolha onde vai usar</h2><p>A mesma conta em todos os aparelhos: o que o garçom lança no celular aparece no caixa do computador e no tablet da cozinha.</p></div>
   <div class="plats" id="plats"></div>
+</div></section>
+
+
+<section class="band demo" id="video" aria-labelledby="demo-titulo"><div class="in">
+  <div class="demo-lead">
+    <p class="demo-label">Vídeo de apresentação</p>
+    <h2 id="demo-titulo">Veja o sistema <em>em ação</em></h2>
+    <p>Da comanda no celular ao pagamento no caixa. Veja como o Practical System funciona no salão.</p>
+  </div>
+  <figure class="demo-frame">
+    <div class="demo-player">
+      <video id="practical-demo" controls playsinline preload="none" aria-label="Demonstração do Practical System" data-src="./practical-system-demo.mp4"></video>
+      <a class="demo-cover" href="./practical-system-demo.mp4" aria-label="Reproduzir a demonstração do Practical System" aria-controls="practical-demo">
+        <img src="./practical-system-capa.webp" alt="" width="1100" height="618" loading="lazy" decoding="async">
+        <span class="demo-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg></span>
+        <span class="demo-time" aria-hidden="true">0:17</span>
+      </a>
+    </div>
+    <figcaption><span>Telas e valores ilustrativos</span><a href="./practical-system-demo.mp4">Abrir vídeo direto</a></figcaption>
+    <p id="demo-status" role="status" hidden></p>
+  </figure>
 </div></section>
 
 <section class="band fluxo" id="como"><div class="in">
@@ -538,5 +585,22 @@ header.encolhe{padding-top:inherit;padding-bottom:inherit;box-shadow:none}
   }
 }
 </script>
+
+<script>
+{
+  const video=document.getElementById('practical-demo'), cover=document.querySelector('.demo-cover'), status=document.getElementById('demo-status');
+  cover.addEventListener('click',event=>{
+    if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+    event.preventDefault();
+    if(!video.hasAttribute('src')) video.src=video.dataset.src;
+    cover.hidden=true;
+    video.focus({preventScroll:true});
+    const fallback=()=>{if(video.error){status.hidden=false;status.textContent='Não deu para reproduzir aqui. Use “Abrir vídeo direto”.';}};
+    video.addEventListener('error',fallback,{once:true});
+    video.play()?.catch(fallback);
+  },{once:true});
+}
+</script>
+
 </body>
 </html>
