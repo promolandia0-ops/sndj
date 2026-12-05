@@ -391,6 +391,24 @@ body.waiterio-order .draft-courses button{min-height:44px;background:#fff;border
 body.waiterio-order .draft-courses button[aria-pressed=true]{background:#d9eaf6;color:#184772;font-weight:700}
 @media(max-width:820px){body.waiterio-order #fab{width:calc(100% - 24px);padding-bottom:env(safe-area-inset-bottom,0px)}}
 
+/* Compact order cards: fixed slot widths keep one or two orders from filling the row. */
+.orders-wrap #ocs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:start;gap:16px;width:100%;max-width:896px;margin-inline:auto}
+.orders-wrap #ocs>.empty{grid-column:1/-1}
+.orders-wrap #ocs>.oc{width:100%;min-width:0}
+.orders-wrap #ocs .hc{padding:10px 8px 0 10px;align-items:flex-start}
+.orders-wrap #ocs .tt{flex:1;min-width:0;color:#222}
+.orders-wrap #ocs .dots{flex:none;min-width:28px;min-height:28px;font-size:20px}
+.orders-wrap #ocs .cb{padding:0 10px 9px}
+.orders-wrap #ocs .ago{margin:0 0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.orders-wrap #ocs .its{line-height:1.5;overflow-wrap:anywhere}
+.orders-wrap #ocs .ft{margin-top:8px;gap:6px;align-items:baseline}
+.orders-wrap #ocs .ft span:first-child{min-width:0;overflow-wrap:anywhere}
+.orders-wrap #ocs .ft .num{flex:none;white-space:nowrap}
+.orders-wrap #ocs .pg{min-height:40px}
+@media(max-width:850px){.orders-wrap #ocs{grid-template-columns:repeat(3,minmax(0,1fr));max-width:668px}}
+@media(max-width:630px){.orders-wrap #ocs{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:434px}}
+@media(max-width:340px){.orders-wrap #ocs{grid-template-columns:minmax(0,1fr);max-width:260px}}
+
 `;
   document.head.appendChild(style);
 }
