@@ -1,4 +1,4 @@
-/* SBDJ · Sistema Bard João — app (site + Android) */
+/* SBDJ · Sistema do Bar do João — app (site + Android) */
 (()=>{'use strict';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1752,7 +1752,7 @@ function vConta(){
   $('#ct').innerHTML=`<div class="pnl"><h3>${esc(me.name)} · ${ROLES[me.role]||''}</h3><p class="mut" style="margin-top:0">${esc(user.email)}</p><div class="bar" style="margin:0"><button class="btn l" data-a="minhasenha">Mudar minha senha</button><button class="btn r" data-a="logout">Sair</button></div></div>
   ${CAN[me?.role]?.includes('pedidos')?accountOrderPreferencesHtml():''}
   <div class="pnl"><h3>Aviso sonoro</h3><p class="mut" style="margin-top:0">Toca quando um pedido chega na cozinha ou quando fica pronto. Precisa ser ligado em cada aparelho, toda vez que abrir.</p><button class="btn ${audio?'g':'l'}" data-a="som">${audio?'Som ligado':'Ligar som'}</button></div>
-  <div class="pnl"><h3>Sobre o SBDJ</h3><p class="mut" style="margin:0">Sistema Bard João. Restaurante: ${esc(cfg.name||'Bar do João')}. Site e app ficam conectados em tempo real. Sem internet, os pedidos não enviados ficam no aparelho. Quando a conexão voltar, abra o rascunho e toque em Enviar novamente. Não emite nota fiscal (NFC-e).</p></div>`;
+  <div class="pnl"><h3>Sobre o SBDJ</h3><p class="mut" style="margin:0">Sistema do Bar do João. Restaurante: ${esc(cfg.name||'Bar do João')}. Site e app ficam conectados em tempo real. Sem internet, os pedidos não enviados ficam no aparelho. Quando a conexão voltar, abra o rascunho e toque em Enviar novamente. Não emite nota fiscal (NFC-e).</p></div>`;
   const freshOrderPrefsForm=$('#accountOrderPrefsForm'),prefsKey=accountOrderKey();
   if(freshOrderPrefsForm){
     if(oldOrderPrefsForm?.dataset.prefsKey===prefsKey)freshOrderPrefsForm.replaceWith(oldOrderPrefsForm);
