@@ -893,6 +893,13 @@ function makeOrderBatch(restaurant,t,lines,order,actor,rate,now,handoff=null,peo
   });
   return {batch, destinations:Object.keys(refs), keys:new Set(items.map(i=>i.k))};
 }
+function afterConfirmedSend(t,target,kind){
+  if(view==='pedido'&&cur===t){
+    if(kind==='table'&&restaurantProfile()&&CAN[me?.role]?.includes('mesas'))return go('mesas');
+    cur=target;pane='com';
+  }
+  render();
+}
 async function enviar(){
   const t=cur,restaurant=rid,account=user?.uid;let draft=carts[t]||[];
   if(!draft.length||busy||!restaurant||!account)return;
@@ -910,7 +917,7 @@ async function enviar(){
     draft=draft.filter(i=>!known.has(i.k));
     if(!draft.length){
       delete carts[t];saveCarts();saveHandoff(t,null);
-      if(cur===t){cur=target;pane='com';render();}
+      afterConfirmedSend(t,target,kind);
       toast('Os itens já foram enviados.');return true;
     }
   }
@@ -929,8 +936,7 @@ async function enviar(){
     saveCarts();if(handoff||editableTable)saveHandoff(t,null);
     const labels=destinations.map(d=>(DEST[d]||d).toLowerCase());
     toast('Pedido confirmado'+(labels.length?' para '+labels.join(' e '):''));
-    if(cur===t){if(editableTable)cur=target;pane='com';}
-    render();return true;
+    afterConfirmedSend(t,target,kind);return true;
   }catch(e){if(sameSession())fail(e)}
   finally{clearTimeout(notice);sendingTables.delete(key);sendingTables.delete(targetKey)}
 }
