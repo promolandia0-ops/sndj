@@ -273,6 +273,7 @@ header.encolhe{padding-top:inherit;padding-bottom:inherit;box-shadow:none}
     <h1>O restaurante inteiro na <em>palma da mão</em></h1>
     <p class="lead">O garçom anota na mesa, a cozinha recebe na hora e a equipe acompanha os pedidos e o pagamento. Baixe o app no Android ou abra o Practical System no navegador.</p>
     <div class="baixar" data-botoes></div>
+    <noscript><a class="btn" href="./">Abrir no iPhone ou iPad</a></noscript>
     <p class="detect" id="detect"></p>
   </div>
   <div class="cena" aria-label="O Practical System aberto no salão, com um pedido indo para a cozinha">
@@ -338,6 +339,7 @@ header.encolhe{padding-top:inherit;padding-bottom:inherit;box-shadow:none}
     <details><summary>Os aparelhos precisam estar na mesma rede?</summary><p>Não. Com internet, todos os aparelhos da equipe ficam sincronizados, estejam no Wi-Fi do restaurante ou no 4G/5G.</p></details>
     <details><summary>Como funciona no computador?</summary><p>No Windows, o instalador cria um atalho que abre o mesmo sistema online em janela própria. Ele não tem assinatura digital e o Windows pode mostrar um aviso. Também dá para abrir no navegador sem instalar.</p></details>
     <details><summary>Posso instalar o Android pelo arquivo APK?</summary><p>Sim. Toque em baixar, abra o arquivo e permita instalar apps desta fonte quando o Android perguntar.</p></details>
+    <details><summary>Como adiciono ao iPhone ou iPad?</summary><p><a href="./">Abra o sistema no Safari</a>, toque em Compartilhar e depois em Adicionar à Tela de Início. Se aparecer a opção “Abrir como App da Web”, ative antes de tocar em Adicionar. Não é preciso baixar um arquivo.</p></details>
     <details><summary>Funciona em tablet?</summary><p>Sim. A versão de Android e a de iPhone também rodam em tablets, ótimos para a cozinha e o caixa.</p></details>
   </div>
 </div></section>
@@ -345,6 +347,7 @@ header.encolhe{padding-top:inherit;padding-bottom:inherit;box-shadow:none}
 <section class="band fim"><div class="in">
   <h2>Abra o salão de hoje com o <em>Practical System</em></h2>
   <div class="baixar" data-botoes></div>
+    <noscript><a class="btn" href="./">Abrir no iPhone ou iPad</a></noscript>
 </div></section>
 
 <footer class="band" style="padding-block:28px"><div class="in">
@@ -360,7 +363,7 @@ header.encolhe{padding-top:inherit;padding-bottom:inherit;box-shadow:none}
   // ▼ COLOQUE AQUI OS LINKS DE DOWNLOAD (vazio = aparece "Em breve")
   const LINKS = {
     android: "https://github.com/promolandia0-ops/sndj/releases/latest/download/SNDJ.apk",
-    ios: "https://is.gd/sndjbar",
+    ios: "./",
     desktop: "./SBDJ-Instalador-Windows.exe"
   };
   const CONTATO = "";  // ex.: e-mail ou WhatsApp do suporte (vazio = não aparece)
@@ -372,7 +375,7 @@ header.encolhe{padding-top:inherit;padding-bottom:inherit;box-shadow:none}
   };
   const P = [
     {k:"android", nome:"Android", sub:"Baixar para", desc:"Celular e tablet Android. Ideal para os garçons no salão.", req:["Android 8.0 ou mais novo","APK ou Google Play","Funciona em tablet"]},
-    {k:"ios", nome:"iPhone e iPad", sub:"Abrir no", desc:"Use pelo navegador no iPhone ou iPad. Não precisa de um app da App Store.", req:["Safari","Sem instalação obrigatória","iPhone e iPad"]},
+    {k:"ios", nome:"iPhone e iPad", sub:"Abrir no", desc:"O sistema abre aqui mesmo, sem download. No iPhone ou iPad, use o Safari para adicionar um atalho na tela de início.", req:["Safari","Sem instalar pela App Store","iPhone e iPad"]},
     {k:"desktop", nome:"Computador", sub:"Instalar no", desc:"Instale no Windows e abra o caixa em janela própria. No Mac ou sem instalar, use a versão web.", req:["Windows 10 ou 11","Edge ou Chrome","Mesmo sistema da versão web"]}
   ];
   const ua = navigator.userAgent || "";
