@@ -422,6 +422,8 @@ body.waiterio-order .draft-courses button[aria-pressed=true]{background:#d9eaf6;
 @media(max-width:340px){.orders-wrap #ocs{grid-template-columns:minmax(0,180px);max-width:180px}}
 
 .orders-wrap #ocs .oc-canceled .its{text-decoration:line-through}.orders-wrap #ocs .oc-canceled .tt,.orders-wrap #ocs .oc-canceled .ago{color:#666}
+#app,.hd,.box,.toast{-webkit-user-select:none;user-select:none}
+#app :is(input,textarea,[contenteditable="true"],.rc,[data-copyable]),.box :is(input,textarea,[contenteditable="true"],.rc,[data-copyable]){-webkit-user-select:text;user-select:text}
 /* The empty table and balance screen use the reference's measured dimensions. */
 body.waiterio-order .com .service-field:has([data-new-order]){padding:0 16px;font-size:18px;line-height:normal;height:48px;border:0;gap:8px}
 body.waiterio-order .com .service-field [data-new-order]{font-size:18px;font-weight:400;padding:0;color:#666;background:#fff;width:100%}
@@ -1080,15 +1082,20 @@ function vPedido(){
 }
 const courses=['','Ⅰ','Ⅱ','Ⅲ'];
 const sendIcon='<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="m3 3 19 9-19 9v-7l13-2L3 10z"/></svg>';
+const orderMenuCache=new WeakMap();
 function syncMenuCounts(){
   if(!restaurantProfile())return;
+  const grid=$('#itens'),cached=grid&&orderMenuCache.get(grid);
+  if(!cached)return;
   const counts=new Map();
   for(const i of carts[cur]||[])counts.set(i.mid,(counts.get(i.mid)||0)+Number(i.qty||0));
-  document.querySelectorAll('#itens .it[data-id]').forEach(b=>{
-    const n=counts.get(b.dataset.id)||0,mark=b.querySelector('.tile-count');
-    b.classList.toggle('picked',n>0);
-    if(mark){mark.textContent=n?String(n):'';mark.hidden=!n;}
-  });
+  for(const id of new Set([...cached.counts.keys(),...counts.keys()])){
+    const n=counts.get(id)||0;
+    if((cached.counts.get(id)||0)===n)continue;
+    const tile=cached.tiles.get(id);
+    if(tile){tile.b.classList.toggle('picked',n>0);tile.mark.textContent=n?String(n):'';tile.mark.hidden=!n;}
+  }
+  cached.counts=counts;
 }
 function orderDraftRow(i,ix){
   const open=draftMenuKey===i.k;
@@ -1102,8 +1109,14 @@ function fillMenu(){
   const container=orderCats||$('#cats');
   const catHtml=cats.map(c=>`<button class="${orderCats?'':'chip '}${c===cat?'on':''}" data-a="cat" data-c="${esc(c)}" aria-pressed="${c===cat}">${esc(c)}</button>`).join('');
   if(container.innerHTML!==catHtml)container.innerHTML=catHtml;
-  const qq=norm(q),list=sortedMenuItems(menu.filter(m=>(orderCats&&qq||cat==='Todos'||(m.cat||'Outros')===cat)&&(!qq||norm(m.name).includes(qq))));
-  $('#itens').innerHTML=list.length?list.map(m=>`<button class="it ${m.on===false?'off':''}" data-a="add" data-id="${esc(m.id)}"><b>${esc(m.name)}</b>${orderCats?'<span class="tile-count" aria-hidden="true" hidden></span>':''}<span class="pr num">${m.on===false?'Esgotado':brl(m.price)}</span></button>`).join(''):`<p class="mut">${menu.length?'Nada encontrado.':'Menu vazio. O gerente cadastra os itens na aba Menu.'}</p>`;
+  const qq=norm(q),grid=$('#itens'),key=JSON.stringify([menuRev,cat,qq,!!orderCats]);
+  const state=orderMenuCache.get(grid);
+  if(state?.key===key&&state.menu===menu){syncMenuCounts();return;}
+  const list=sortedMenuItems(menu.filter(m=>(orderCats&&qq||cat==='Todos'||(m.cat||'Outros')===cat)&&(!qq||norm(m.name).includes(qq))));
+  grid.innerHTML=list.length?list.map(m=>`<button class="it ${m.on===false?'off':''}" data-a="add" data-id="${esc(m.id)}"><b>${esc(m.name)}</b>${orderCats?'<span class="tile-count" aria-hidden="true" hidden></span>':''}<span class="pr num">${m.on===false?'Esgotado':brl(m.price)}</span></button>`).join(''):`<p class="mut">${menu.length?'Nada encontrado.':'Menu vazio. O gerente cadastra os itens na aba Menu.'}</p>`;
+  const tiles=new Map();
+  for(const b of grid.querySelectorAll('.it[data-id]')){const mark=b.querySelector('.tile-count');if(mark)tiles.set(b.dataset.id,{b,mark});}
+  orderMenuCache.set(grid,{key,menu,tiles,counts:new Map()});
   syncMenuCounts();
 }
 function itemSt(i){if(i.dest==='nada'||!i.tk)return'';const k=tickets.find(x=>x.id===i.tk);const s=k?k.status:'done';return `<span class="st ${s}">${STL[s]}</span>`}
