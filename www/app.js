@@ -391,23 +391,34 @@ body.waiterio-order .draft-courses button{min-height:44px;background:#fff;border
 body.waiterio-order .draft-courses button[aria-pressed=true]{background:#d9eaf6;color:#184772;font-weight:700}
 @media(max-width:820px){body.waiterio-order #fab{width:calc(100% - 24px);padding-bottom:env(safe-area-inset-bottom,0px)}}
 
-/* Compact order cards: fixed slot widths keep one or two orders from filling the row. */
-.orders-wrap #ocs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:start;gap:16px;width:100%;max-width:896px;margin-inline:auto}
+/* Orders: card geometry measured at 1363 CSS pixels on the reference. */
+.wrap.orders-wrap{padding-inline:16px}
+.orders-wrap>.np{width:min(480px,100%);min-height:48px;margin:0 auto 16px}
+.orders-wrap #ocs{display:grid;grid-template-columns:repeat(var(--cols,1),minmax(0,180px));align-items:start;gap:16px;width:100%;max-width:calc(var(--cols,1) * 196px - 16px);margin-inline:auto}
 .orders-wrap #ocs>.empty{grid-column:1/-1}
-.orders-wrap #ocs>.oc{width:100%;min-width:0}
-.orders-wrap #ocs .hc{padding:10px 8px 0 10px;align-items:flex-start}
-.orders-wrap #ocs .tt{flex:1;min-width:0;color:#222}
-.orders-wrap #ocs .dots{flex:none;min-width:28px;min-height:28px;font-size:20px}
-.orders-wrap #ocs .cb{padding:0 10px 9px}
-.orders-wrap #ocs .ago{margin:0 0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.orders-wrap #ocs .its{line-height:1.5;overflow-wrap:anywhere}
-.orders-wrap #ocs .ft{margin-top:8px;gap:6px;align-items:baseline}
-.orders-wrap #ocs .ft span:first-child{min-width:0;overflow-wrap:anywhere}
+.orders-wrap #ocs>.oc{position:relative;width:100%;min-width:0;border-radius:0;box-shadow:0 1.5px 4px #0000003d,0 .5px 2px #00000030}
+.orders-wrap #ocs .hc{display:block;padding:0}
+.orders-wrap #ocs .tt{display:block;width:100%;padding:8px 32px 0 8px;min-height:32px;color:#626262;line-height:24px;white-space:pre-line}
+.orders-wrap #ocs .dots{position:absolute;inset:0 0 auto auto;display:grid;justify-content:center;align-content:start;width:32px;height:44px;padding:10px 0 0;color:#bbb;font-size:20px;line-height:20px}
+.orders-wrap #ocs .cb{padding:0}
+.orders-wrap #ocs .ago{padding:0 32px 0 8px;margin:0 0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#bbb;line-height:14px}
+.orders-wrap #ocs .its{padding:0 8px;color:#666;line-height:18px;overflow-wrap:anywhere}
+.orders-wrap #ocs .ft{margin:0;padding:8px;gap:6px;line-height:18px;color:#bbb;align-items:baseline}
+.orders-wrap #ocs .ft span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .orders-wrap #ocs .ft .num{flex:none;white-space:nowrap}
-.orders-wrap #ocs .pg{min-height:40px}
-@media(max-width:850px){.orders-wrap #ocs{grid-template-columns:repeat(3,minmax(0,1fr));max-width:668px}}
-@media(max-width:630px){.orders-wrap #ocs{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:434px}}
-@media(max-width:340px){.orders-wrap #ocs{grid-template-columns:minmax(0,1fr);max-width:260px}}
+.orders-wrap #ocs .pg{min-height:33px;padding:8px;border-top:1px solid #e4e4e4;color:#bbb;line-height:16px}
+@media(prefers-contrast:more){.orders-wrap #ocs :is(.ago,.ft,.pg,.dots){color:#595959}}
+@media(min-width:408px){.orders-wrap #ocs{--cols:2}}
+@media(min-width:604px){.orders-wrap #ocs{--cols:3}}
+@media(min-width:800px){.orders-wrap #ocs{--cols:4}}
+@media(min-width:996px){.orders-wrap #ocs{--cols:5}}
+@media(min-width:1192px){.orders-wrap #ocs{--cols:6}}
+@media(min-width:1388px){.orders-wrap #ocs{--cols:7}}
+@media(min-width:1584px){.orders-wrap #ocs{--cols:8}}
+@media(min-width:1780px){.orders-wrap #ocs{--cols:9}}
+@media(min-width:1976px){.orders-wrap #ocs{--cols:10}}
+@media(max-width:407px){.wrap.orders-wrap{padding-inline:9px}.orders-wrap #ocs{grid-template-columns:repeat(2,minmax(0,1fr));max-width:376px;gap:10px}}
+@media(max-width:340px){.orders-wrap #ocs{grid-template-columns:minmax(0,180px);max-width:180px}}
 
 `;
   document.head.appendChild(style);
