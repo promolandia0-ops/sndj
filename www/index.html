@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SNDJ · Bar do João</title>
+<title>SBDJ · Sistema Bard João</title>
 <meta name="theme-color" content="#1f4fa3">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -175,7 +175,7 @@ pre,.scroll{overflow-x:auto}
 .toast{position:fixed;left:50%;bottom:78px;transform:translateX(-50%);background:#323232;color:#fff;padding:12px 18px;border-radius:2px;font-weight:600;z-index:30;max-width:90vw;box-shadow:0 3px 10px rgba(0,0,0,.3)}
 </style>
 <pre id="print"></pre>
-<main id="app"><div class="center"><div class="card"><h1>SNDJ</h1><p class="mut">Carregando o sistema…</p></div></div></main>
+<main id="app"><div class="center"><div class="card"><h1>SBDJ</h1><p class="mut">Carregando o sistema…</p></div></div></main>
 
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script src="vendor/firebase-app-compat.js"></script>
