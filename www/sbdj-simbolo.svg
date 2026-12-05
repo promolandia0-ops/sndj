@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>SBDJ</title>
+  <defs>
+    <linearGradient id="placa" x2=".85" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#284b7b"/>
+      <stop offset="1" stop-color="#0a172c"/>
+    </linearGradient>
+    <linearGradient id="azul" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#d0e8ff"/>
+      <stop offset="1" stop-color="#77b4ff"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="124" height="124" rx="32" fill="url(#placa)" stroke="#54769f" stroke-width="2"/>
+  <path d="M93 33H51c-14 0-23 9-23 21 0 9 6 16 13 19l14-14H50a6 6 0 0 1 0-12h29z" fill="#f5faff"/>
+  <path d="M35 95h42c14 0 23-9 23-21 0-9-6-16-13-19L73 69h5a6 6 0 0 1 0 12H49z" fill="url(#azul)"/>
+  <path d="M49 78l18-18h12L61 78z" fill="#a1caff"/>
+</svg>
