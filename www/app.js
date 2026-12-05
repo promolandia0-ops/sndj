@@ -420,6 +420,21 @@ body.waiterio-order .draft-courses button[aria-pressed=true]{background:#d9eaf6;
 @media(max-width:407px){.wrap.orders-wrap{padding-inline:9px}.orders-wrap #ocs{grid-template-columns:repeat(2,minmax(0,1fr));max-width:376px;gap:10px}}
 @media(max-width:340px){.orders-wrap #ocs{grid-template-columns:minmax(0,180px);max-width:180px}}
 
+/* The empty table and balance screen use the reference's measured dimensions. */
+body.waiterio-order .com .service-field:has([data-new-order]){padding:0 16px;font-size:18px;line-height:normal;height:48px;border:0;gap:8px}
+body.waiterio-order .com .service-field [data-new-order]{font-size:18px;font-weight:400;padding:0;color:#666;background:#fff;width:100%}
+body.waiterio-order .com .compact-table:has([data-new-order]){box-shadow:0 1.5px 4px #0000003d,0 .5px 2px #00000030}
+.dlg:has(.pay-original){padding:72px 16px 16px}
+.pay-original .pay-page-top{background:#3f92d2;min-height:56px}
+.pay-overview.pay-original .pay-paper{width:100%;font-size:18px;color:#666;box-shadow:none}
+.pay-overview.pay-original .pay-paper-top{grid-template-columns:48px minmax(0,1fr) 48px;padding:0;gap:0;height:49px;color:#666;border-bottom:1px solid #e4e4e4}
+.pay-original .pay-paper-top .pay-symbol{width:48px;height:48px;color:#666}
+.pay-overview.pay-original .pay-row{grid-template-columns:48px minmax(0,1fr) auto;min-height:49px;padding:0 16px 0 0;gap:0;color:#666;border-bottom:1px solid #e4e4e4}
+.pay-overview.pay-original .pay-row>span{font-size:18px;line-height:normal}
+.pay-overview.pay-original .pay-row>span:first-child{text-align:center}
+.pay-overview.pay-original .pay-row>span:nth-child(2){padding-right:8px}
+.pay-overview .btn.pay-confirm{min-height:48px;background:#5cb85c;color:#fff;box-shadow:0 1.5px 4px #0000003d,0 .5px 2px #00000030}
+
 `;
   document.head.appendChild(style);
 }
@@ -826,12 +841,13 @@ function fillCom(){
   const cs=r2(c.reduce((a,i)=>a+(i.price+(i.extra||0))*i.qty,0)),cq=c.reduce((a,i)=>a+i.qty,0);
   const ex=i=>i.note||i.extra?`<small>${esc(i.note||'')}${i.extra?' +'+brl(i.extra):''}</small>`:'';
   const compact=Boolean(restaurantProfile()),empty=compact&&!o&&!c.length;
-  if(empty&&serviceKind(t)==='table'&&!isNewOrder(t))pane='menu';
   $('#ped').classList.toggle('compact-empty',empty);
-  $('.order-detail-wrap .tabsm').classList.toggle('hide',empty&&serviceKind(t)==='table'&&!isNewOrder(t));
+
   const kind=serviceKind(t),pendingTable=isNewOrder(t),details=draftHandoff(t)||{};
-  const newFields=`<div class="compact-table"><label class="service-field"><span>Mesa</span><input type="text" data-new-order="table" list="new-order-tables" autocomplete="off" maxlength="30" placeholder="mesa, pessoa, ..." value="${esc(details.table||'')}"></label><datalist id="new-order-tables">${Array.from({length:+cfg.tables||10},(_,i)=>'<option value="'+(i+1)+'">').join('')}</datalist><label class="service-field"><span>Clientes</span><input type="number" data-new-order="people" min="1" max="200" value="${esc(Math.max(1,+details.people||1))}"></label></div>`;
-  const tableInfo=serviceTabs(t,!!o)+(kind==='table'?(pendingTable?newFields:`<div class="compact-table"><div><span>Mesa</span><span>${esc(t)}</span></div><div><span>Clientes</span><span>${Math.max(1,+o?.people||1)}</span></div></div>`):renderHandoff(t,!!o));
+  const editableTable=pendingTable||(!o&&compact&&kind==='table');
+  const initialTable=details.table??(pendingTable?'':t);
+  const newFields=`<div class="compact-table"><label class="service-field"><span>Mesa</span><input type="text" data-new-order="table" list="new-order-tables" autocomplete="off" maxlength="30" placeholder="mesa, pessoa, ..." value="${esc(initialTable)}"></label><datalist id="new-order-tables">${Array.from({length:+cfg.tables||10},(_,i)=>'<option value="'+(i+1)+'">').join('')}</datalist><label class="service-field"><span>Clientes</span><input type="number" data-new-order="people" min="1" max="200" value="${esc(Math.max(1,+details.people||1))}"></label></div>`;
+  const tableInfo=serviceTabs(t,!!o)+(kind==='table'?(editableTable?newFields:`<div class="compact-table"><div><span>Mesa</span><span>${esc(t)}</span></div><div><span>Clientes</span><span>${Math.max(1,+o?.people||1)}</span></div></div>`):renderHandoff(t,!!o));
   let h=compact?tableInfo+'<div class="lst">':`<h2>Comanda</h2><div class="mut" style="font-size:14px">${o?`Aberta às ${hhmm(o.openedAt)} por ${esc(o.waiter)} · ${mins(o.openedAt)}`:'Pedido novo'}</div><div class="lst">`;
   if(c.length&&compact)h+='<div class="draft-lines">'+c.map(orderDraftRow).join('')+'</div>';
   if(c.length&&!compact)h+='<div class="sec">A enviar</div>'+c.map((i,ix)=>`<div class="row"><div class="qty"><button data-a="menos" data-i="${ix}" aria-label="Menos">−</button><button data-a="mais" data-i="${ix}" aria-label="Mais">+</button></div><div><b>${i.qty} ${esc(i.name)}</b>${ex(i)}<button class="lk" data-a="obs" data-i="${ix}">${i.note||i.extra?'Editar observação':'+ Observação'}</button></div><span class="num">${brl((i.price+(i.extra||0))*i.qty)}</span></div>`).join('');
@@ -884,11 +900,12 @@ async function enviar(){
   if(!navigator.onLine)return toast('Sem internet. O rascunho continua guardado neste aparelho.');
   const pendingTable=isNewOrder(t),details=draftHandoff(t)||{};
   const kind=serviceKind(t),handoff=kind!=='table'&&!ord(t)?cleanHandoff(kind,details):null;
-  const target=pendingTable?String(details.table||'').trim().replace(/^mesa\s+/i,'').trim():t;
-  if(pendingTable&&(!target||target.startsWith('@')||Object.hasOwn(Object.prototype,target))){pane='com';fillCom();$('[data-new-order=table]')?.focus();return toast('Informe um número ou nome válido no campo Mesa.');}
+  const editableTable=pendingTable||(restaurantProfile()&&kind==='table'&&!ord(t));
+  const target=editableTable?String(details.table??(pendingTable?'':t)).trim().replace(/^mesa\s+/i,'').trim():t;
+  if(editableTable&&(!target||target.startsWith('@')||Object.hasOwn(Object.prototype,target))){pane='com';fillCom();$('[data-new-order=table]')?.focus();return toast('Informe um número ou nome válido no campo Mesa.');}
   if(lockedDraft(target))return toast('Aguarde a confirmação desta mesa.');
   const existing=ord(target),people=Math.max(1,Math.min(200,Math.trunc(+details.people)||1));
-  if(isTemporaryDraft(t)&&existing){
+  if(existing){
     const known=new Set((existing.items||[]).map(i=>i.k));
     draft=draft.filter(i=>!known.has(i.k));
     if(!draft.length){
@@ -909,10 +926,10 @@ async function enviar(){
     if(!sameSession())return;
     carts[t]=(carts[t]||[]).filter(i=>!keys.has(i.k));
     if(isTemporaryDraft(t))delete carts[t];
-    saveCarts();if(handoff||pendingTable)saveHandoff(t,null);
+    saveCarts();if(handoff||editableTable)saveHandoff(t,null);
     const labels=destinations.map(d=>(DEST[d]||d).toLowerCase());
     toast('Pedido confirmado'+(labels.length?' para '+labels.join(' e '):''));
-    if(cur===t){if(pendingTable)cur=target;pane='com';}
+    if(cur===t){if(editableTable)cur=target;pane='com';}
     render();return true;
   }catch(e){if(sameSession())fail(e)}
   finally{clearTimeout(notice);sendingTables.delete(key);sendingTables.delete(targetKey)}
@@ -1005,11 +1022,12 @@ function paySubset(o){
 function drawPayOverview(){
   const o=ord(cur);if(!o)return dClose();
   const tt=totals(o),{available,value}=paySubset(o);
-  const rows=available.map(i=>`<button type="button" class="pay-row ${pay.sel.includes(i.k)?'on':''}" data-a="pay-item" data-k="${esc(i.k)}" aria-pressed="${pay.sel.includes(i.k)}"><span>${pay.sel.includes(i.k)?'✓':esc(i.qty)}</span><span>${esc(i.name)}</span><span class="num">${brl((i.price+(i.extra||0))*i.qty)}</span></button>`).join('');
-  const body=`<div class="pay-overview"><div class="pay-page-top"><button data-a="close" aria-label="Voltar">←</button><span style="margin-right:auto">Pagamento</span><button data-a="pay-advanced" data-focus="c-d" aria-label="Desconto">%</button></div><div class="pay-paper">
+  const showPayAmount=n=>r2(n).toFixed(2);
+  const rows=available.map(i=>`<button type="button" class="pay-row ${pay.sel.includes(i.k)?'on':''}" data-a="pay-item" data-k="${esc(i.k)}" aria-pressed="${pay.sel.includes(i.k)}"><span>${pay.sel.includes(i.k)?'✓':esc(i.qty)}</span><span>${esc(i.name)}</span><span class="num">${esc(showPayAmount((i.price+(i.extra||0))*i.qty))}</span></button>`).join('');
+  const body=`<div class="pay-overview pay-original"><div class="pay-page-top"><button data-a="close" aria-label="Voltar">←</button><span style="margin-right:auto">Pagamento</span><button data-a="pay-advanced" data-focus="c-d" aria-label="Desconto">%</button></div><div class="pay-paper">
   <div class="pay-paper-top"><button type="button" class="pay-symbol" data-a="pay-select" aria-label="Selecionar todos os itens">${pay.sel.length?'✓✓':'↔'}</button><strong>${tt.rest?'Por pagar':'Conta paga'}</strong><button type="button" class="pay-symbol" data-a="${NATIVE?'copiar':'imprimir'}" aria-label="${NATIVE?'Copiar conta':'Imprimir conta'}">${NATIVE?'▣':'⎙'}</button></div>
   ${tt.rest?rows:''}
-  <button type="button" class="btn g pay-confirm" data-a="${tt.rest?'pay-choice':'finalizar'}">${tt.rest?'Pagar '+brl(value):'Finalizar e liberar mesa'}</button></div></div>`;
+  <button type="button" class="btn g pay-confirm" data-a="${tt.rest?'pay-choice':'finalizar'}">${tt.rest?'Pagar R$'+showPayAmount(value):'Finalizar e liberar mesa'}</button></div></div>`;
   if(dlgKind==='payintro'&&$('#dlg')?.firstChild?.innerHTML===body)return;
   dOpen(body,'payintro',true);
 }
@@ -1389,7 +1407,7 @@ async function copy(txt,okMsg){try{await navigator.clipboard.writeText(txt);toas
 function openTable(t){t=String(t||'').trim().replace(/^mesa\s+/i,'');if(!t||isNewOrder(t)||Object.hasOwn(Object.prototype,t))return;go('pedido',t)}
 document.addEventListener('input',e=>{
   const newField=e.target.dataset?.newOrder;
-  if(newField&&isNewOrder(cur)){
+  if(newField&&cur&&!lockedDraft(cur)&&(isNewOrder(cur)||(restaurantProfile()&&!ord(cur)&&serviceKind(cur)==='table'))){
     const data=draftHandoff(cur)||{openedAt:Date.now()};
     if(newField==='table')data.table=e.target.value.slice(0,30);
     if(newField==='people')data.people=e.target.value;
