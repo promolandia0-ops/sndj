@@ -684,7 +684,11 @@ function vAuth(){
   <div class="bar" style="margin:14px 0 0"><span class="mut">Já tem conta?</span><button type="button" class="lk" data-a="amode" data-v="login">Entrar</button></div>`
   :`<h1>Entrar</h1><p class="mut">Entre com o e-mail e a senha da sua conta.</p><div class="fg1">
   <label>E-mail<input id="l-e" type="email" autocomplete="email" required></label>
-  <label>Senha<input id="l-p" type="password" autocomplete="current-password" required minlength="6"></label></div>
+  <div><label for="l-p">Senha</label><div style="display:flex;gap:8px;align-items:center">
+  <input id="l-p" type="password" autocomplete="current-password" required minlength="6" style="flex:1;min-width:0">
+  <button class="btn" type="button" data-a="toggleloginpass" aria-controls="l-p" aria-pressed="false" aria-label="Mostrar senha" title="Mostrar senha" style="display:grid;place-items:center;flex:none;min-width:44px;min-height:44px;padding:8px">
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.7"/><path id="l-p-slash" d="M3 3l18 18" style="display:none"/></svg>
+  </button></div></div></div>
   <button class="btn p" type="submit" style="width:100%;margin-top:16px">Entrar</button>
   <div class="bar" style="margin:14px 0 0"><button type="button" class="lk" data-a="esqueci">Esqueci minha senha</button><span class="mut">·</span><button type="button" class="lk" data-a="amode" data-v="cadastro">Criar conta</button></div>`}
   </form></div>`);
@@ -1880,25 +1884,86 @@ async function menuCopyDecode(raw){
     return menuCopyData(data.settings,data.items);
   }catch(_){throw Error('Código inválido ou incompleto. Gere o código novamente na conta de origem.')}
 }
+const shortMenuWords=('uva sol mar lago rosa flor lua lobo rena gato pato sapo rato urso foca onca peixe coral siri polvo lula areia pedra gelo fogo neve vela vila ilha rio campo mata vale morro serra praia nuvem raio vento brisa chuva ceu noite tarde dia festa bolo doce caldo mel sal pera maca kiwi manga figo jaca cana milho coco noz arroz alface couve salsa cafe mate cha suco folha ramo raiz flor fruta trigo trigo broto pinha cedro pino ferro cobre prata ouro bronze farol barcos canoa trem mapa ponte porto rua trilha sino harpa flauta tuba viola clave piano nota ritmo samba tango jazz blues rock corda tinta lousa livro letra papel selo cesta mala pano linha vidro mesa prato taça garfo colher forno tacho brasa monte torre castelo ciclope dragao brasil parana bahia acre goias recife mooca samba coral pixel astro cometa venus marte terra titan orbita balsa rampa pinel limao lima oliva melao abelha bugio panda zebra girafa tigre leao joia cristal prisma esfera palha capim jabuti veado quero pardal sabiá pena metro bonde trator mola roda tocha').normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(' ');
+const shortMenuLexicon=[...new Set(shortMenuWords)];
+const menuCopyEmail=v=>String(v||'').trim().toLowerCase();
+const menuCopyGoodEmail=s=>s.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+function menuCopyRandom(n){
+  const a=new Uint32Array(1),limit=Math.floor(4294967296/n)*n;
+  do{crypto.getRandomValues(a)}while(a[0]>=limit);
+  return a[0]%n;
+}
+function makeShortMenuCode(){
+  const word=()=>shortMenuLexicon[menuCopyRandom(shortMenuLexicon.length)];
+  return word()+' '+word()+' '+String(menuCopyRandom(10000)).padStart(4,'0');
+}
+function normalizeShortMenu(raw){
+  return String(raw||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().split(/[\s-]+/).join(' ');
+}
+async function shortMenuId(email,code){
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('SBDJ menu\n'+email+'\n'+code));
+  return Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');
+}
+async function readMenuTransfer(raw,owner){
+  const value=String(raw||'').trim();
+  if(value.startsWith('SBDJ-MENU1.'))return menuCopyDecode(value);
+  if(value.length>90)throw Error('Use as duas palavras e os quatro números do código.');
+  const code=normalizeShortMenu(value);
+  if(!/^[a-z]{2,16} [a-z]{2,16} [0-9]{4}$/.test(code))throw Error('Digite o código como aparece: duas palavras e quatro números.');
+  const email=menuCopyEmail(user?.email);
+  if(!menuCopyGoodEmail(email))throw Error('Entre na conta de destino para usar o código.');
+  const id=await shortMenuId(email,code);
+  if(!menuCopySame(owner)||dlgKind!=='menu-copy')throw Error('Abra Copiar menu novamente.');
+  let snap;
+  try{snap=await db.doc('menuTransfers/'+id).get({source:'server'});}
+  catch(e){if(e?.code!=='permission-denied')throw e;}
+  if(!snap?.exists)throw Error('Código não encontrado neste e-mail, já usado ou vencido.');
+  const data=await menuCopyDecode(snap.data().payload);
+  return {data,transferId:id};
+}
+async function fetchMenuTransferPayload(){
+  const [settings,items]=await Promise.all([Dd('config/main').get({source:'server'}),C('menu').get({source:'server'})]);
+  const data=menuCopyData(settings.data(),items.docs.filter(d=>d.data().waiterioArchived!==true).map(d=>({...d.data(),id:d.id})));
+  return {data,token:await menuCopyEncode(data)};
+}
+function downloadMenuCopy(token){
+  const blob=new Blob([token],{type:'text/plain;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='cardapio-sbdj.txt';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+
 function menuCopyDialog(){
   if(!menuCopyAllowed())return;
   menuCopyPreview=null;
   dOpen(`<h2>Copiar menu</h2><p class="mut">Leva itens, preços, mesas, layout e configurações do pagamento para outro restaurante no SBDJ. Não inclui pedidos, vendas, equipe ou chave Pix.</p>
-    <button type="button" class="btn p" data-a="menu-copy-export">Gerar código</button>
-    <label style="margin:10px 0">Código desta conta<textarea id="menu-copy-out" rows="3" readonly placeholder="O código aparece aqui"></textarea></label>
+    <label style="margin:10px 0">E-mail da conta de destino<input id="menu-copy-target" type="email" maxlength="254" autocomplete="off" placeholder="E-mail do gerente que vai importar"></label>
+    <button type="button" class="btn p" data-a="menu-copy-export">Gerar código curto</button>
+    <button type="button" class="btn l" data-a="menu-copy-file-export">Salvar arquivo</button>
+    <label style="margin:10px 0">Código desta conta<input id="menu-copy-out" readonly placeholder="duas palavras e quatro números"><small id="menu-copy-expiry" class="mut"></small></label>
     <button type="button" class="btn l" data-a="menu-copy-clipboard">Copiar código</button>
-    <label style="margin:14px 0 8px">Cole o código da outra conta<textarea id="menu-copy-in" rows="4" maxlength="350000" spellcheck="false" autocomplete="off"></textarea></label>
+    <label style="margin:14px 0 8px">Digite o código recebido<textarea id="menu-copy-in" rows="2" maxlength="350000" spellcheck="false" autocomplete="off" placeholder="Ex.: uva ciclope 2030"></textarea></label><label style="margin:8px 0">Ou abra o arquivo do cardápio<input id="menu-copy-file" type="file" accept=".txt,text/plain"></label>
     <div class="acts"><button type="button" class="btn l" data-a="close">Voltar</button><button type="button" class="btn p" data-a="menu-copy-review">Ver o que será copiado</button></div>`,'menu-copy');
 }
-async function menuCopyExport(){
+async function menuCopyExport(asFile=false){
   if(!menuCopyAllowed()||menuCopyBusy)return;
-  const owner=menuCopyOwner();menuCopyBusy=true;
+  const owner=menuCopyOwner(),email=menuCopyEmail($('#menu-copy-target')?.value);
+  if(!asFile&&!menuCopyGoodEmail(email))return toast('Informe o e-mail da conta que vai importar.');
+  menuCopyBusy=true;
   try{
-    const [settings,items]=await Promise.all([Dd('config/main').get({source:'server'}),C('menu').get({source:'server'})]);
-    const data=menuCopyData(settings.data(),items.docs.filter(d=>d.data().waiterioArchived!==true).map(d=>({...d.data(),id:d.id})));
-    const token=await menuCopyEncode(data);
+    const {data,token}=await fetchMenuTransferPayload();
     if(!menuCopySame(owner)||dlgKind!=='menu-copy')return;
-    $('#menu-copy-out').value=token;
+    if(asFile){downloadMenuCopy(token);toast('Arquivo preparado: '+data.items.length+' itens.');return}
+    const code=makeShortMenuCode(),id=await shortMenuId(email,code);
+    if(!menuCopySame(owner)||dlgKind!=='menu-copy')return;
+    try{
+      await db.doc('menuTransfers/'+id).set({sourceRid:owner[0],toEmail:email,payload:token,issuedAt:firebase.firestore.FieldValue.serverTimestamp()});
+    }catch(e){
+      if(e?.code==='permission-denied')throw Error('Código curto indisponível. Tente novamente ou use Salvar arquivo.');
+      throw e;
+    }
+    if(!menuCopySame(owner)||dlgKind!=='menu-copy')return;
+    $('#menu-copy-out').value=code;
+    $('#menu-copy-expiry').textContent='Válido por 30 minutos e somente para '+email+'.';
     toast('Código pronto: '+data.items.length+' itens.');
   }catch(e){if(menuCopySame(owner))toast(menuCopyMessage(e),5000)}finally{menuCopyBusy=false}
 }
@@ -1906,9 +1971,12 @@ async function menuCopyReview(){
   if(!menuCopyAllowed()||menuCopyBusy)return;
   const owner=menuCopyOwner();menuCopyBusy=true;
   try{
-    const data=await menuCopyDecode($('#menu-copy-in')?.value);
+    const file=$('#menu-copy-file')?.files?.[0],raw=$('#menu-copy-in')?.value?.trim();
+    if(!raw&&file&&file.size>350000)throw Error('Arquivo de cardápio grande demais.');
+    const found=await readMenuTransfer(raw||(file?await file.text():''),owner);
+    const data=found.data||found;
     if(!menuCopySame(owner)||dlgKind!=='menu-copy')return;
-    menuCopyPreview={owner,data};
+    menuCopyPreview={owner,data,transferId:found.transferId};
     dOpen(`<h2>Importar menu?</h2><p><strong>${esc(data.settings.name)}</strong>: ${data.items.length} itens · ${data.settings.tables} mesas.</p>
       <p>Destino: <strong>${esc(user.email)}</strong>. O menu anterior ficará oculto. Serão copiados o layout do pagamento, os métodos, a taxa de serviço e as configurações do restaurante. O Pix, a equipe e o histórico ficam como estão.</p>
       <div class="acts"><button type="button" class="btn l" data-a="menu-copy-open">Voltar</button><button type="button" class="btn p" data-a="menu-copy-apply">Importar agora</button></div>`,'menu-copy-preview');
@@ -1958,6 +2026,7 @@ async function menuCopyApply(){
     for(const row of plan.updated)b.set(col.doc(row.id),row.fields);
     for(const row of plan.hidden)b.update(col.doc(row.id),{on:false,waiterioArchived:true});
     b.update(conf,plan.config);
+    if(preview.transferId)b.delete(db.doc('menuTransfers/'+preview.transferId));
     await b.commit();
     if(!menuCopySame(preview.owner))return;
     menuCopyPreview=null;
@@ -2098,6 +2167,11 @@ document.addEventListener('click',async e=>{
   case'draft-yes':{const t=cur;dClose();if(await enviar()&&(cur===t||isNewOrder(t))&&!carts[t]?.length)go(d.v);break;}
   case'web-update':updateInstalledWeb();break;
   case'logout':dClose();authMode='login';auth.signOut();break;
+  case'toggleloginpass':{const field=$('#l-p');if(!field)break;
+    const visible=field.type==='password';field.type=visible?'text':'password';
+    const control=$('[data-a="toggleloginpass"]'),label=visible?'Ocultar senha':'Mostrar senha';
+    control.setAttribute('aria-label',label);control.setAttribute('aria-pressed',String(visible));control.title=label;
+    $('#l-p-slash').style.display=visible?'':'none';break}
   case'amode':authMode=d.v;render();break;
   case'novorest':{if(busy)break;busy=true;try{await criarRestaurante(user,(user.email||'Dono').split('@')[0],($('#nr-r').value||'').trim());view='pedidos'}catch(err){fail(err)}finally{busy=false}break}
   case'esqueci':{const em=($('#l-e').value||'').trim();if(!em)return toast('Digite seu e-mail primeiro');try{await auth.sendPasswordResetEmail(em);toast('Se '+em+' tiver conta, chega um link em até 5 minutos. Olhe também o Spam / Lixo eletrônico. Não tem conta? Toque em Criar conta.',7000)}catch(err){if(err&&err.code==='auth/user-not-found')toast('Não existe conta com esse e-mail. Toque em Criar conta.',5000);else fail(err)}break}
@@ -2164,6 +2238,7 @@ document.addEventListener('click',async e=>{
   case'print-order':{const o=orders.find(x=>x.id===d.id);if(o){if(NATIVE)copy(recibo(o),'Conta copiada');else printText(recibo(o));}break}
   case'menu-copy-open':menuCopyDialog();break;
   case'menu-copy-export':menuCopyExport();break;
+  case'menu-copy-file-export':menuCopyExport(true);break;
   case'menu-copy-clipboard':{const code=$('#menu-copy-out');if(code?.value){code.select();copy(code.value,'Código copiado')}else toast('Gere o código primeiro.');break}
   case'menu-copy-review':menuCopyReview();break;
   case'menu-copy-apply':menuCopyApply();break;
