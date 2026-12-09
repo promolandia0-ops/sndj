@@ -1777,10 +1777,172 @@ function vRest(){
   <label>Cidade do Pix<input id="a-pc" maxlength="15" value="${esc(cfg.pixCity||'')}"></label></div>
   <button class="btn p" type="submit" style="margin-top:14px">Salvar</button></form></div>`);
 }
+/* Copiar menu: conteúdo portátil; não é um token de acesso. */
+const menuCopyLimit=256000,menuCopyMaxItems=480;
+let menuCopyBusy=false,menuCopyPreview=null;
+const menuCopyAllowed=()=>!!rid&&me?.role==='gerente'&&!!user?.uid;
+function menuCopyMessage(error){
+  if(error?.code==='permission-denied')return 'Só um gerente do restaurante pode copiar o menu.';
+  if(error?.code==='unavailable'||!navigator.onLine)return 'Conecte-se à internet e tente novamente.';
+  return error?.code?'Não foi possível copiar o menu.':error?.message||'Não foi possível copiar o menu.';
+}
+const menuCopyOwner=()=>[rid,user?.uid];
+const menuCopySame=([a,b])=>menuCopyAllowed()&&rid===a&&user.uid===b;
+const menuCopyText=(v,max)=>typeof v==='string'?v.trim().slice(0,max):'';
+function menuCopyData(c,rows){
+  if(!c||!Array.isArray(rows)||!rows.length||rows.length>menuCopyMaxItems)throw Error('O menu precisa ter de 1 a 480 itens.');
+  if(!Number.isInteger(c.tables)||c.tables<1||c.tables>200||typeof c.service!=='number'||c.service<0||c.service>30||!Number.isFinite(c.service))
+    throw Error('O código tem uma configuração de mesas ou taxa inválida.');
+  const seen=new Set();
+  const items=rows.map(m=>{
+    const id=m?.id,name=menuCopyText(m?.name,150),cat=menuCopyText(m?.cat,100)||'Outros';
+    if(typeof id!=='string'||!id||id.length>128||seen.has(id)||!name||typeof m.price!=='number'||!Number.isFinite(m.price)||m.price<0||m.price>999999.99)
+      throw Error('O código contém um item inválido.');
+    seen.add(id);
+    return {id,name,cat,price:r2(m.price),dest:Object.hasOwn(DEST,m.dest)?m.dest:'nada',on:m.on!==false,
+      ...(Number.isSafeInteger(m.waiterioPosition)&&m.waiterioPosition>0?{waiterioPosition:m.waiterioPosition}:{})};
+  });
+  const settings={name:menuCopyText(c.name,40)||'Restaurante',tables:c.tables,service:c.service};
+  if(c.floorLayout&&typeof c.floorLayout==='object')settings.floorLayout=readMap(c);
+  const p=restaurantProfile(c);
+  if(p)settings.waiterioSettings=JSON.stringify({
+    categories:Array.isArray(p.categories)?[...new Set(p.categories.slice(0,480).map(x=>menuCopyText(x,100)).filter(Boolean))]:[],
+    itemOrder:Array.isArray(p.itemOrder)?[...new Set(p.itemOrder.filter(id=>seen.has(id)))]:[],
+    payments:normalizePayModes(p.payments),
+    contact:Object.fromEntries(Object.keys(contactFields).map(k=>[k,menuCopyText(p.contact?.[k],100)]))
+  });
+  return {v:1,settings,items};
+}
+function menuCopyBase64(bytes){
+  let text='';
+  for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  return btoa(text).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+async function menuCopyReadBytes(stream){
+  const reader=stream.getReader(),chunks=[];let n=0;
+  try{
+    while(true){const {done,value}=await reader.read();if(done)break;
+      n+=value.length;if(n>menuCopyLimit){await reader.cancel();throw Error('Código grande demais.');}
+      chunks.push(value);
+    }
+  }finally{reader.releaseLock()}
+  const result=new Uint8Array(n);let at=0;
+  for(const value of chunks){result.set(value,at);at+=value.length;}
+  return result;
+}
+async function menuCopyEncode(data){
+  const bytes=new TextEncoder().encode(JSON.stringify(data));
+  if(bytes.length>menuCopyLimit)throw Error('O menu é grande demais para um código.');
+  if(typeof CompressionStream==='function'){
+    const zip=await menuCopyReadBytes(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip')));
+    if(zip.length<bytes.length)return 'SBDJ-MENU1.G.'+menuCopyBase64(zip);
+  }
+  return 'SBDJ-MENU1.J.'+menuCopyBase64(bytes);
+}
+async function menuCopyDecode(raw){
+  if(typeof raw!=='string'||raw.length>350000)throw Error('Código inválido ou grande demais.');
+  const clean=raw.replace(/\s/g,''),m=/^SBDJ-MENU1\.([GJ])\.([A-Za-z0-9_-]+)$/.exec(clean);
+  if(!m)throw Error('Cole um código completo gerado em Copiar menu.');
+  if(m[1]==='G'&&typeof DecompressionStream!=='function')throw Error('Abra o sistema em um navegador atualizado para ler este código.');
+  try{
+    let bytes=Uint8Array.from(atob(m[2].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+    if(bytes.length>menuCopyLimit)throw Error();
+    if(m[1]==='G')bytes=await menuCopyReadBytes(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')));
+    const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+    if(data?.v!==1)throw Error();
+    return menuCopyData(data.settings,data.items);
+  }catch(_){throw Error('Código inválido ou incompleto. Gere o código novamente na conta de origem.')}
+}
+function menuCopyDialog(){
+  if(!menuCopyAllowed())return;
+  menuCopyPreview=null;
+  dOpen(`<h2>Copiar menu</h2><p class="mut">Leva itens, preços, categorias, mesas e configurações para outro restaurante no SBDJ. Não inclui pedidos, vendas, equipe ou chave Pix.</p>
+    <button type="button" class="btn p" data-a="menu-copy-export">Gerar código</button>
+    <label style="margin:10px 0">Código desta conta<textarea id="menu-copy-out" rows="3" readonly placeholder="O código aparece aqui"></textarea></label>
+    <button type="button" class="btn l" data-a="menu-copy-clipboard">Copiar código</button>
+    <label style="margin:14px 0 8px">Cole o código da outra conta<textarea id="menu-copy-in" rows="4" maxlength="350000" spellcheck="false" autocomplete="off"></textarea></label>
+    <div class="acts"><button type="button" class="btn l" data-a="close">Voltar</button><button type="button" class="btn p" data-a="menu-copy-review">Ver o que será copiado</button></div>`,'menu-copy');
+}
+async function menuCopyExport(){
+  if(!menuCopyAllowed()||menuCopyBusy)return;
+  const owner=menuCopyOwner();menuCopyBusy=true;
+  try{
+    const [settings,items]=await Promise.all([Dd('config/main').get({source:'server'}),C('menu').get({source:'server'})]);
+    const data=menuCopyData(settings.data(),items.docs.filter(d=>d.data().waiterioArchived!==true).map(d=>({...d.data(),id:d.id})));
+    const token=await menuCopyEncode(data);
+    if(!menuCopySame(owner)||dlgKind!=='menu-copy')return;
+    $('#menu-copy-out').value=token;
+    toast('Código pronto: '+data.items.length+' itens.');
+  }catch(e){if(menuCopySame(owner))toast(menuCopyMessage(e),5000)}finally{menuCopyBusy=false}
+}
+async function menuCopyReview(){
+  if(!menuCopyAllowed()||menuCopyBusy)return;
+  const owner=menuCopyOwner();menuCopyBusy=true;
+  try{
+    const data=await menuCopyDecode($('#menu-copy-in')?.value);
+    if(!menuCopySame(owner)||dlgKind!=='menu-copy')return;
+    menuCopyPreview={owner,data};
+    dOpen(`<h2>Importar menu?</h2><p><strong>${esc(data.settings.name)}</strong>: ${data.items.length} itens · ${data.settings.tables} mesas.</p>
+      <p>Destino: <strong>${esc(user.email)}</strong>. O menu anterior ficará oculto e as configurações do restaurante serão substituídas. O Pix, a equipe e o histórico ficam como estão.</p>
+      <div class="acts"><button type="button" class="btn l" data-a="menu-copy-open">Voltar</button><button type="button" class="btn p" data-a="menu-copy-apply">Importar agora</button></div>`,'menu-copy-preview');
+  }catch(e){if(menuCopySame(owner))toast(menuCopyMessage(e),5000)}finally{menuCopyBusy=false}
+}
+const menuCopyItemKey=m=>JSON.stringify([m.cat||'Outros',m.name,r2(m.price)]);
+function menuCopyPlan(data,previous,newId){
+  const buckets=new Map(),mapped=new Map(),used=new Set();
+  for(const x of previous){
+    const k=menuCopyItemKey(x);
+    if(!buckets.has(k))buckets.set(k,[]);
+    buckets.get(k).push(x);
+  }
+  const updated=data.items.map(({id,...fields})=>{
+    const matches=buckets.get(menuCopyItemKey(fields))||[];
+    const dst=(matches.find(x=>x.id===id&&!used.has(x.id))||matches.find(x=>x.waiterioArchived!==true&&!used.has(x.id))||matches.find(x=>!used.has(x.id)))?.id||newId();
+    used.add(dst);mapped.set(id,dst);
+    return {id:dst,fields:{...fields,waiterioArchived:false}};
+  });
+  const hidden=previous.filter(x=>x.waiterioArchived!==true&&!used.has(x.id));
+  if(updated.length+hidden.length+1>490)throw Error('Os dois cardápios são grandes demais para trocar com segurança em uma operação. Nada foi alterado.');
+  const config={...data.settings};
+  if(!config.floorLayout)config.floorLayout=null;
+  if(config.waiterioSettings){
+    const p=restaurantProfile(config);p.itemOrder=p.itemOrder.map(id=>mapped.get(id)).filter(Boolean);
+    config.waiterioSettings=JSON.stringify(p);
+  }else config.waiterioSettings=null;
+  return {updated,hidden,config};
+}
+async function menuCopyApply(){
+  const preview=menuCopyPreview;
+  if(!preview||menuCopyBusy||!menuCopySame(preview.owner)||dlgKind!=='menu-copy-preview')return;
+  if(!navigator.onLine)return toast('Conecte-se à internet para importar.');
+  menuCopyBusy=true;
+  const [target]=preview.owner,root='r/'+target+'/',col=db.collection(root+'menu'),conf=db.doc(root+'config/main');
+  try{
+    const [old,active,pending]=await Promise.all([
+      col.get({source:'server'}),
+      db.collection(root+'orders').limit(1).get({source:'server'}),
+      db.doc(root+'config/menuImport').get({source:'server'})
+    ]);
+    if(!menuCopySame(preview.owner)||menuCopyPreview!==preview||dlgKind!=='menu-copy-preview')return;
+    if(!active.empty)throw Error('Feche as comandas abertas no destino antes de trocar o menu.');
+    if(pending.exists&&pending.data().status==='pending')throw Error('Aguarde a importação atual do cardápio terminar antes de aplicar este código.');
+    const plan=menuCopyPlan(preview.data,old.docs.map(d=>({...d.data(),id:d.id})),()=>col.doc().id);
+    const b=db.batch();
+    for(const row of plan.updated)b.set(col.doc(row.id),row.fields);
+    for(const row of plan.hidden)b.update(col.doc(row.id),{on:false,waiterioArchived:true});
+    b.update(conf,plan.config);
+    await b.commit();
+    if(!menuCopySame(preview.owner))return;
+    menuCopyPreview=null;
+    dClose();toast('Copiado: '+plan.updated.length+' itens e '+plan.config.tables+' mesas.',5000);
+  }catch(e){if(menuCopySame(preview.owner))toast(menuCopyMessage(e),6500)}finally{menuCopyBusy=false}
+}
+
 function vConta(){
   shell('conta','<div class="wrap"><div class="bar"><h1>Conta</h1></div><div id="ct"></div></div>');
   const oldOrderPrefsForm=$('#accountOrderPrefsForm');
   $('#ct').innerHTML=`<div class="pnl"><h3>${esc(me.name)} · ${ROLES[me.role]||''}</h3><p class="mut" style="margin-top:0">${esc(user.email)}</p><div class="bar" style="margin:0"><button class="btn l" data-a="minhasenha">Mudar minha senha</button><button class="btn r" data-a="logout">Sair</button></div></div>
+  ${me?.role==='gerente'?'<div class="pnl"><h3>Copiar menu</h3><button type="button" class="btn l" data-a="menu-copy-open">Copiar menu</button></div>':''}
   ${CAN[me?.role]?.includes('pedidos')?accountOrderPreferencesHtml():''}
   <div class="pnl"><h3>Aviso sonoro</h3><p class="mut" style="margin-top:0">Toca quando um pedido chega na cozinha ou quando fica pronto. Precisa ser ligado em cada aparelho, toda vez que abrir.</p><button class="btn ${audio?'g':'l'}" data-a="som">${audio?'Som ligado':'Ligar som'}</button></div>
   <div class="pnl"><h3>Sobre o SBDJ</h3><p class="mut" style="margin:0">Sistema do Bar do João. Restaurante: ${esc(cfg.name||'Bar do João')}. Site e app ficam conectados em tempo real. Sem internet, os pedidos não enviados ficam no aparelho. Quando a conexão voltar, abra o rascunho e toque em Enviar novamente. Não emite nota fiscal (NFC-e).</p></div>`;
@@ -1897,6 +2059,11 @@ document.addEventListener('click',async e=>{
   case'imprimir':{const o=ord(cur);if(o)printText(recibo(o));break}
   case'print-test':printText((cfg.name||'SBDJ')+'\nTeste de impressão SBDJ');break;
   case'print-order':{const o=orders.find(x=>x.id===d.id);if(o){if(NATIVE)copy(recibo(o),'Conta copiada');else printText(recibo(o));}break}
+  case'menu-copy-open':menuCopyDialog();break;
+  case'menu-copy-export':menuCopyExport();break;
+  case'menu-copy-clipboard':{const code=$('#menu-copy-out');if(code?.value){code.select();copy(code.value,'Código copiado')}else toast('Gere o código primeiro.');break}
+  case'menu-copy-review':menuCopyReview();break;
+  case'menu-copy-apply':menuCopyApply();break;
   case'gen-pix':generatePaymentPix();break;
   case'cpix':{const o=ord(cur),code=$('#qr')?.dataset.code;if(!o||!code)break;try{
     if(pixCode(pixPaymentAmount(o))===code){copy(code,'Pix copia e cola copiado');break}
