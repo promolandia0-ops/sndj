@@ -16,6 +16,31 @@ service cloud.firestore {
       allow delete: if gerente(resource.data.rid);
     }
 
+    // Codes are write-once and read by document ID only. The authenticated
+    // destination must be a manager with the exact e-mail on the transfer.
+    function menuTransferRecipient(data) {
+      return logado() && request.auth.token.email == data.toEmail
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && gerente(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.rid)
+        && request.time < data.issuedAt + duration.value(30, 'm');
+    }
+    match /menuTransfers/{hash} {
+      allow list, update: if false;
+      allow get, delete: if menuTransferRecipient(resource.data);
+      allow create: if hash.matches('^[a-f0-9]{64}$')
+        && request.resource.data.keys().hasAll(['sourceRid','toEmail','payload','issuedAt'])
+        && request.resource.data.keys().hasOnly(['sourceRid','toEmail','payload','issuedAt'])
+        && request.resource.data.sourceRid is string
+        && gerente(request.resource.data.sourceRid)
+        && request.resource.data.toEmail is string
+        && request.resource.data.toEmail.size() >= 5
+        && request.resource.data.toEmail.size() <= 254
+        && request.resource.data.payload is string
+        && request.resource.data.payload.size() > 12
+        && request.resource.data.payload.size() <= 350000
+        && request.resource.data.issuedAt == request.time;
+    }
+
     match /r/{rid} {
       match /staff/{uid} {
         allow read: if membro(rid) || (logado() && request.auth.uid == uid);
