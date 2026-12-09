@@ -262,10 +262,16 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
 
 .pay-overview .pay-row{width:100%;text-align:left;background:#fff;border:0;border-bottom:1px solid var(--line);color:inherit;border-radius:0}
 .pay-overview .pay-row.on{background:#d7edf8}
-.quick-methods{position:fixed;top:55px;left:0;right:0;overflow-x:auto;display:flex;align-items:stretch;justify-content:safe center;background:#fff;box-shadow:0 1px 3px #0003;z-index:2}
+.quick-methods{position:fixed;top:56px;left:0;right:0;overflow-x:auto;display:flex;align-items:stretch;justify-content:safe center;background:#fff;box-shadow:0 1px 3px #0003;z-index:2}
 .quick-methods button{flex:0 0 auto;padding:0 15px;min-height:40px;border:0;border-radius:0;border-bottom:3px solid transparent;color:#263439;background:#fff;font-size:12px;font-weight:700;text-transform:uppercase}
 .quick-methods button.on{border-bottom-color:var(--blue);background:#e3f0f8}
 .pay-choice .pay-paper{margin-top:36px}
+.pay-choice .pay-page-top{background:#3f92d2}
+.pay-choice .pay-order-title{flex:1;text-align:center;min-width:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.pay-pix-panel{padding:8px;background:#fff}
+.pay-pix-panel>button{width:100%;min-height:44px;text-transform:uppercase}
+.pay-pix-panel #qr:not([hidden]){margin-top:8px}
+.pay-overview.pay-choice .quick-line{color:#666}
 .quick-line{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;min-height:44px;color:inherit}
 .quick-line strong{font-weight:500}
 .quick-alter{width:100%;border:0;border-radius:0;background:#fff;text-align:left}
@@ -438,6 +444,12 @@ body.waiterio-order .com .compact-table:has([data-new-order]){box-shadow:0 1.5px
 .pay-overview.pay-original .pay-row>span:first-child{text-align:center}
 .pay-overview.pay-original .pay-row>span:nth-child(2){padding-right:8px}
 .pay-overview .btn.pay-confirm{min-height:48px;background:#5cb85c;color:#fff;box-shadow:0 1.5px 4px #0000003d,0 .5px 2px #00000030}
+.dlg:has(.pay-overview){padding:0;align-items:flex-start}
+.dlg:has(.pay-overview) .box:has(.pay-overview){width:100%;max-width:none;box-shadow:none;border-radius:0}
+.pay-overview .pay-page-top,.pay-overview .quick-methods{position:relative;top:auto;left:auto;right:auto}
+.pay-overview .pay-paper{width:calc(100% - 24px);max-width:480px;margin:13px auto 16px}
+.pay-overview.pay-original .pay-paper{width:calc(100% - 32px);margin:16px auto}
+
 
 `;
   style.textContent+='.waiterio-mode .floor-map.map-custom{display:block;padding:12px 12px 43px}.map-tabs{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}.map-tabs button[aria-pressed=true]{border-color:var(--blue);font-weight:700}.map-canvas{position:relative;min-height:360px;border:1px solid #a28462;background:#f1d2ac;overflow:hidden}.map-editor .map-canvas{min-height:255px}.map-editor .bar{margin:10px 0;gap:8px;align-items:end}.map-editor .acts{margin-top:10px}.floor-map.map-custom .map-canvas .map-pin,.map-editor .map-canvas .map-pin{position:absolute;display:grid;place-items:center;width:43px;height:43px;min-height:0;padding:0;transform:translate(-50%,-50%);background:none;overflow:visible}.map-canvas .map-pin .tile{width:32px;height:32px;aspect-ratio:auto;display:block;border:2px solid #666;background:#fff;transform:rotate(var(--turn))}.map-canvas .map-pin.occupied .tile{background:#cce5f5}.map-canvas .map-pin.partial .tile{background:#ffe4a4}.map-canvas .map-pin.small .tile{width:23px;height:23px}.map-canvas .map-pin.large .tile{width:40px;height:40px}.map-canvas .map-pin.circle .tile{border-radius:50%}.map-canvas .map-pin.rectangle .tile{height:60%}.map-name{position:absolute;color:#33250d;font-size:12px;line-height:1.1;max-width:76px;overflow:hidden;overflow-wrap:anywhere;text-align:center;bottom:-9px}.label-top .map-name{top:-9px;bottom:auto}.label-left .map-name{right:100%;bottom:auto}.label-right .map-name{left:100%;bottom:auto}.label-hidden .map-name{display:none}.map-canvas>p{margin:16px}@media(max-width:550px){.map-canvas{min-height:335px}.floor-map.map-custom .map-canvas .map-pin{width:32px;height:32px}.floor-map.map-custom .map-canvas .map-pin .tile{width:25px;height:25px}.floor-map.map-custom .map-canvas .map-pin.large .tile{width:32px;height:32px}}';
@@ -1313,7 +1325,19 @@ function tocarSininho(){
 }
 
 /* ---------- pagamento ---------- */
-function dlgConta(){pay={m:payModes()[0],sel:[],recv:'',cli:'',fresh:true};contaSig='';if(restaurantProfile())drawPayOverview();else drawConta()}
+const compactPaymentLayout='compact-v1';
+function dlgConta(){pay={m:payModes()[0],sel:[],recv:'',cli:'',fresh:true};contaSig='';drawPayOverview()}
+function paymentPageAdvanced(focus){
+  pay.advancedFrom=dlgKind==='paychoice'?'paychoice':dlgKind==='payintro'?'payintro':pay.advancedFrom;
+  drawConta();
+  if(focus)$('#'+focus)?.focus();
+}
+function paymentBackFromAdvanced(){
+  if(pay.advancedFrom==='paychoice'){
+    pay.alter=false;pay.custom=undefined;drawPayChoice();
+  }else if(pay.advancedFrom==='payintro')drawPayOverview();
+  else dClose();
+}
 function paySubset(o){
   const marked=paidKeys(o);
   const available=o.items.filter(i=>!marked.has(i.k));
@@ -1321,7 +1345,7 @@ function paySubset(o){
   return {available,value:pay.sel.length?Math.min(totals(o).rest,selValue(o)):totals(o).rest};
 }
 function pixPaymentPanel(show){
-  return show?'<div style="padding:8px"><button type="button" class="btn l" style="width:100%" data-a="gen-pix">Gerar Pix</button><div id="qr" class="qr" hidden></div></div>':'';
+  return show?'<div class="pay-pix-panel"><button type="button" class="btn l" data-a="gen-pix">Gerar Pix</button><div id="qr" class="qr" hidden></div></div>':'';
 }
 function pixPaymentAmount(o){
   const subset=paySubset(o).value;
@@ -1347,7 +1371,7 @@ function drawPayOverview(){
   const tt=totals(o),{available,value}=paySubset(o);
   const showPayAmount=n=>r2(n).toFixed(2);
   const rows=available.map(i=>`<button type="button" class="pay-row ${pay.sel.includes(i.k)?'on':''}" data-a="pay-item" data-k="${esc(i.k)}" aria-pressed="${pay.sel.includes(i.k)}"><span>${pay.sel.includes(i.k)?'✓':esc(i.qty)}</span><span>${esc(i.name)}</span><span class="num">${esc(showPayAmount((i.price+(i.extra||0))*i.qty))}</span></button>`).join('');
-  const body=`<div class="pay-overview pay-original"><div class="pay-page-top"><button data-a="close" aria-label="Voltar">←</button><span style="margin-right:auto">Pagamento</span><button data-a="pay-advanced" data-focus="c-d" aria-label="Desconto">%</button></div><div class="pay-paper">
+  const body=`<div class="pay-overview pay-original" data-payment-layout="${compactPaymentLayout}"><div class="pay-page-top"><button data-a="close" aria-label="Voltar">←</button><span style="margin-right:auto">Pagamento</span><button data-a="pay-advanced" data-focus="c-d" aria-label="Desconto">%</button></div><div class="pay-paper">
   <div class="pay-paper-top"><button type="button" class="pay-symbol" data-a="pay-select" aria-label="Selecionar todos os itens">${pay.sel.length?'✓✓':'↔'}</button><strong>${tt.rest?'Por pagar':'Conta paga'}</strong><button type="button" class="pay-symbol" data-a="${NATIVE?'copiar':'imprimir'}" aria-label="${NATIVE?'Copiar conta':'Imprimir conta'}">${NATIVE?'▣':'⎙'}</button></div>
   ${tt.rest?rows:''}
   <button type="button" class="btn g pay-confirm" data-a="${tt.rest?'pay-choice':'finalizar'}">${tt.rest?'Pagar R$'+showPayAmount(value):'Finalizar e liberar mesa'}</button>${pixPaymentPanel(tt.rest>0)}</div></div>`;
@@ -1358,15 +1382,17 @@ function drawPayChoice(){
   const o=ord(cur);if(!o)return dClose();
   const tt=totals(o),{value}=paySubset(o),methods=payModes(),m=methods.includes(pay.m)?pay.m:methods[0];
   pay.m=m;
-  const body=`<div class="pay-overview pay-choice"><div class="pay-page-top"><button data-a="pay-back" aria-label="Voltar para Por pagar">←</button><span>Pagar pedido para ${esc(o.table)}</span></div>
+  const body=`<div class="pay-overview pay-choice" data-payment-layout="${compactPaymentLayout}"><div class="pay-page-top"><button type="button" data-a="pay-back" aria-label="Voltar para Por pagar">←</button><span class="pay-order-title">Pagar pedido para ${esc(isNewOrder(o.table)?orderLabel(o.table,o.handoff):o.table)}</span></div>
   <div class="quick-methods" aria-label="Métodos de pagamento">${methods.map(x=>`<button type="button" class="${x===m?'on':''}" data-a="quick-method" data-m="${esc(x)}" aria-pressed="${x===m}">${esc(x)}</button>`).join('')}</div>
   <div class="pay-paper"><div class="quick-line"><span>Pago</span><strong>${brl(tt.paid)}</strong></div><div class="quick-line"><span>Montante devido</span><strong>${brl(value)}</strong></div>
   <button type="button" class="quick-line quick-alter" data-a="pay-alter">Alterar</button>
   ${pay.alter?`<div class="quick-edit"><label>Valor<input id="quick-v" type="number" step="0.01" min="0.01" inputmode="decimal" value="${esc(pay.custom??value.toFixed(2))}"></label>${isCash(m)?`<label>Recebido em dinheiro<input id="quick-r" type="number" step="0.01" inputmode="decimal" value="${esc(pay.recv||'')}"></label>`:''}<button class="lk" data-a="pay-advanced">Mais opções</button></div>`:''}
   ${isFiado(m)?`<label class="quick-edit">Nome do cliente<input id="quick-f" maxlength="40" value="${esc(pay.cli||'')}"></label>`:''}
   <button type="button" class="btn g pay-confirm" data-a="quick-pay" ${value>0?'':'disabled'}>Pago com ${esc(m)}</button>${pixPaymentPanel(m==='Pix'&&tt.rest>0)}</div></div>`;
+  const tabScroll=$('.quick-methods')?.scrollLeft||0;
   contaSig=paymentOrderVersion(o);
   dOpen(body,'paychoice',true);
+  if($('.quick-methods'))$('.quick-methods').scrollLeft=tabScroll;
 }
 function mapOrderSale(order,tt,now,who,day){
   return {...(order.handoff?{handoff:order.handoff}:{}),...order,sub:tt.sub,svc:tt.svc,disc:tt.disc,total:tt.total,paid:tt.paid,closedAt:now,closedBy:who,day,svcRate:order.service?serviceRate(order):0};
@@ -1433,7 +1459,7 @@ ${canChargeService?`<label class="ck" style="padding:6px 0"><input type="checkbo
    <div class="acts" style="margin-top:10px">${ppl>1?`<button class="btn l" data-a="parte">1 parte (${brl(tt.total/ppl)})</button>`:'<span></span>'}<button class="btn g" data-a="addpay">Registrar pagamento</button></div>`
   :`<div class="tot" style="color:var(--grn)"><span>Conta paga</span><span class="num">${brl(tt.paid)}</span></div><button class="btn g" style="width:100%" data-a="finalizar">Finalizar e liberar mesa</button>`}
   <div class="acts" style="margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(120px,1fr))"><button class="btn l" data-a="copiar">Copiar conta</button>${NATIVE?'':'<button class="btn l" data-a="imprimir">Imprimir</button>'}<a class="btn l" style="text-align:center;text-decoration:none;display:grid;place-items:center;color:inherit" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(recibo(o))}">WhatsApp</a></div>
-  <button class="btn" style="width:100%;margin-top:8px" data-a="close">Voltar</button>`,'conta',true);
+  <button class="btn" style="width:100%;margin-top:8px" data-a="pay-advanced-back">Voltar</button>`,'conta',true);
   pay.fresh=false;trocoUpd();
 }
 function selValue(o,keys=pay.sel){const s=r2(o.items.filter(i=>keys.includes(i.k)).reduce((a,i)=>a+(i.price+(i.extra||0))*i.qty,0));return o.service?r2(s*(1+serviceRate(o)/100)):s}
@@ -1802,7 +1828,8 @@ function menuCopyData(c,rows){
     return {id,name,cat,price:r2(m.price),dest:Object.hasOwn(DEST,m.dest)?m.dest:'nada',on:m.on!==false,
       ...(Number.isSafeInteger(m.waiterioPosition)&&m.waiterioPosition>0?{waiterioPosition:m.waiterioPosition}:{})};
   });
-  const settings={name:menuCopyText(c.name,40)||'Restaurante',tables:c.tables,service:c.service};
+  if(c.paymentLayout!=null&&c.paymentLayout!==compactPaymentLayout)throw Error('Atualize o sistema para ler o layout deste código.');
+  const settings={name:menuCopyText(c.name,40)||'Restaurante',tables:c.tables,service:c.service,paymentLayout:compactPaymentLayout};
   if(c.floorLayout&&typeof c.floorLayout==='object')settings.floorLayout=readMap(c);
   const p=restaurantProfile(c);
   if(p)settings.waiterioSettings=JSON.stringify({
@@ -1856,7 +1883,7 @@ async function menuCopyDecode(raw){
 function menuCopyDialog(){
   if(!menuCopyAllowed())return;
   menuCopyPreview=null;
-  dOpen(`<h2>Copiar menu</h2><p class="mut">Leva itens, preços, categorias, mesas e configurações para outro restaurante no SBDJ. Não inclui pedidos, vendas, equipe ou chave Pix.</p>
+  dOpen(`<h2>Copiar menu</h2><p class="mut">Leva itens, preços, mesas, layout e configurações do pagamento para outro restaurante no SBDJ. Não inclui pedidos, vendas, equipe ou chave Pix.</p>
     <button type="button" class="btn p" data-a="menu-copy-export">Gerar código</button>
     <label style="margin:10px 0">Código desta conta<textarea id="menu-copy-out" rows="3" readonly placeholder="O código aparece aqui"></textarea></label>
     <button type="button" class="btn l" data-a="menu-copy-clipboard">Copiar código</button>
@@ -1883,7 +1910,7 @@ async function menuCopyReview(){
     if(!menuCopySame(owner)||dlgKind!=='menu-copy')return;
     menuCopyPreview={owner,data};
     dOpen(`<h2>Importar menu?</h2><p><strong>${esc(data.settings.name)}</strong>: ${data.items.length} itens · ${data.settings.tables} mesas.</p>
-      <p>Destino: <strong>${esc(user.email)}</strong>. O menu anterior ficará oculto e as configurações do restaurante serão substituídas. O Pix, a equipe e o histórico ficam como estão.</p>
+      <p>Destino: <strong>${esc(user.email)}</strong>. O menu anterior ficará oculto. Serão copiados o layout do pagamento, os métodos, a taxa de serviço e as configurações do restaurante. O Pix, a equipe e o histórico ficam como estão.</p>
       <div class="acts"><button type="button" class="btn l" data-a="menu-copy-open">Voltar</button><button type="button" class="btn p" data-a="menu-copy-apply">Importar agora</button></div>`,'menu-copy-preview');
   }catch(e){if(menuCopySame(owner))toast(menuCopyMessage(e),5000)}finally{menuCopyBusy=false}
 }
@@ -2041,7 +2068,8 @@ document.addEventListener('click',async e=>{
   case'service-kind':selectOrderService(d.kind);break;
   case'order-search':{const open=document.body.classList.toggle('order-searching');const field=$('#busca');if(open){pane='menu';fillCom();field?.focus();}else if(field){field.value='';q='';fillMenu()}break}
   case'conta':dlgConta();break;
-  case'pay-details':case'pay-advanced':drawConta();if(d.focus)$('#'+d.focus)?.focus();break;
+  case'pay-details':case'pay-advanced':paymentPageAdvanced(d.focus);break;
+  case'pay-advanced-back':paymentBackFromAdvanced();break;
   case'pay-item':{const i=pay.sel.indexOf(d.k);if(i>=0)pay.sel.splice(i,1);else pay.sel.push(d.k);drawPayOverview();break}
   case'pay-select':{const o=ord(cur);if(o){const {available}=paySubset(o);pay.sel=pay.sel.length?[]:available.map(i=>i.k);drawPayOverview()}break}
   case'pay-back':drawPayOverview();break;
