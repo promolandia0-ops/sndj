@@ -1965,10 +1965,83 @@ async function menuCopyApply(){
   }catch(e){if(menuCopySame(preview.owner))toast(menuCopyMessage(e),6500)}finally{menuCopyBusy=false}
 }
 
+/* O Windows abre a versão web do sistema. Nunca baixamos um executável para atualizar
+   a janela instalada, nem limpamos o armazenamento que guarda login e rascunhos. */
+let webUpdateBusy=false;
+const webUpdateBlocked=()=>busy||mapBusy||menuCopyBusy||sendingTables.size>0||!!dlgKind||webUpdateFormDirty();
+function webUpdateFormDirty(){
+  const form=$('#accountOrderPrefsForm');
+  return form&&Array.from(form.elements).some(el=>{
+    if(el instanceof HTMLInputElement){
+      if(el.type==='checkbox'||el.type==='radio')return el.checked!==el.defaultChecked;
+      return !['button','submit','hidden'].includes(el.type)&&el.value!==el.defaultValue;
+    }
+    if(el instanceof HTMLSelectElement)return Array.from(el.options).some((o,i)=>o.selected!==(o.defaultSelected||(!el.multiple&&i===0&&!Array.from(el.options).some(v=>v.defaultSelected))));
+    return el instanceof HTMLTextAreaElement&&el.value!==el.defaultValue;
+  });
+}
+async function refreshWebAsset(url,kind,nonce,signal){
+  const fresh=new URL(url);fresh.searchParams.set('_sndj_atualizar',nonce);
+  const load=async target=>{
+    const res=await fetch(target,{signal,cache:'reload',credentials:'same-origin',redirect:'error'});
+    if(!res.ok)throw Error('download');
+    const ct=res.headers.get('Content-Type')||'';
+    if(kind==='html'?!/^text\/html\b/i.test(ct):!/^(?:text|application)\/(?:javascript|ecmascript)\b/i.test(ct))throw Error('unexpected asset');
+    return res.text();
+  };
+  // A URL única não pode cair numa cópia offline antiga. A URL canônica
+  // é recarregada no mesmo passo e comparada com ela antes de reabrir a janela.
+  const [freshBody,canonicalBody]=await Promise.all([load(fresh),load(url)]);
+  if(!freshBody||freshBody!==canonicalBody)throw Error('deployment changed');
+}
+async function updateInstalledWeb(){
+  if(NATIVE||webUpdateBusy)return;
+  if(!navigator.onLine)return toast('Sem internet. O sistema atual continua aberto.');
+  if(webUpdateBlocked())return toast('Salve as alterações ou aguarde a operação terminar antes de atualizar.');
+  const account=user?.uid,restaurant=rid;
+  if(!account||!restaurant||view!=='conta')return;
+  webUpdateBusy=true;
+  const button=$('#web-update-btn');
+  if(button){button.disabled=true;button.textContent='Buscando atualização…';button.setAttribute('aria-busy','true')}
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+  let reloading=false;
+  try{
+    const page=new URL(location.href);page.hash='';
+    const nonce=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+    const assets=[[page,'html'],[new URL('app.js',document.baseURI),'js'],[new URL('firebase-config.js',document.baseURI),'js']];
+    if(!assets.every(([u])=>u.origin===location.origin))throw Error('unexpected origin');
+    const pending=typeof db?.waitForPendingWrites==='function'?db.waitForPendingWrites():Promise.resolve();
+    const done=Promise.all([pending,...assets.map(([u,type])=>refreshWebAsset(u,type,nonce,controller.signal))]);
+    await new Promise((resolve,reject)=>{
+      if(controller.signal.aborted)return reject(Error('timeout'));
+      controller.signal.addEventListener('abort',()=>reject(Error('timeout')),{once:true});
+      done.then(resolve,reject);
+    });
+    if(user?.uid!==account||rid!==restaurant||view!=='conta')return;
+    if(webUpdateBlocked())return toast('Salve as alterações ou aguarde a operação terminar antes de atualizar.');
+    saveCarts();
+    try{sessionStorage.setItem('sndj-web-refreshed',String(Date.now()))}catch(_){}
+    reloading=true;location.reload();
+  }catch(_){
+    toast('Não consegui baixar a versão agora. Seu sistema continua aberto.',4500);
+  }finally{
+    clearTimeout(timer);
+    if(!reloading){controller.abort();webUpdateBusy=false;const current=$('#web-update-btn');
+      if(current){current.disabled=false;current.textContent='Atualizar';current.removeAttribute('aria-busy')}
+    }
+  }
+}
+function webUpdateNote(){
+  try{const stamp=+sessionStorage.getItem('sndj-web-refreshed');
+    if(stamp){sessionStorage.removeItem('sndj-web-refreshed');if(Math.abs(Date.now()-stamp)<120000)toast('Sistema recarregado com a versão do site.')}
+  }catch(_){}
+}
+
 function vConta(){
   shell('conta','<div class="wrap"><div class="bar"><h1>Conta</h1></div><div id="ct"></div></div>');
   const oldOrderPrefsForm=$('#accountOrderPrefsForm');
   $('#ct').innerHTML=`<div class="pnl"><h3>${esc(me.name)} · ${ROLES[me.role]||''}</h3><p class="mut" style="margin-top:0">${esc(user.email)}</p><div class="bar" style="margin:0"><button class="btn l" data-a="minhasenha">Mudar minha senha</button><button class="btn r" data-a="logout">Sair</button></div></div>
+  ${NATIVE?'':`<div class="pnl"><h3>Atualização do sistema</h3><p class="mut">Busca a versão do site sem reinstalar.</p><button type="button" class="btn l" id="web-update-btn" data-a="web-update" ${webUpdateBusy?'disabled aria-busy="true"':''}>${webUpdateBusy?'Buscando atualização…':'Atualizar'}</button></div>`}
   ${me?.role==='gerente'?'<div class="pnl"><h3>Copiar menu</h3><button type="button" class="btn l" data-a="menu-copy-open">Copiar menu</button></div>':''}
   ${CAN[me?.role]?.includes('pedidos')?accountOrderPreferencesHtml():''}
   <div class="pnl"><h3>Aviso sonoro</h3><p class="mut" style="margin-top:0">Toca quando um pedido chega na cozinha ou quando fica pronto. Precisa ser ligado em cada aparelho, toda vez que abrir.</p><button class="btn ${audio?'g':'l'}" data-a="som">${audio?'Som ligado':'Ligar som'}</button></div>
@@ -1978,6 +2051,7 @@ function vConta(){
     if(oldOrderPrefsForm?.dataset.prefsKey===prefsKey)freshOrderPrefsForm.replaceWith(oldOrderPrefsForm);
     else freshOrderPrefsForm.dataset.prefsKey=prefsKey;
   }
+  if(!NATIVE)webUpdateNote();
 }
 async function saveCfg(ch){try{await Dd('config/main').update(ch);return true}catch(e){fail(e);return false}}
 
@@ -2022,6 +2096,7 @@ document.addEventListener('click',async e=>{
   }
   case'draft-no':if(cur&&!lockedDraft(cur)){delete carts[cur];saveCarts();if(serviceKind(cur)!=='table'||isNewOrder(cur))saveHandoff(cur,null);go(d.v)}break;
   case'draft-yes':{const t=cur;dClose();if(await enviar()&&(cur===t||isNewOrder(t))&&!carts[t]?.length)go(d.v);break;}
+  case'web-update':updateInstalledWeb();break;
   case'logout':dClose();authMode='login';auth.signOut();break;
   case'amode':authMode=d.v;render();break;
   case'novorest':{if(busy)break;busy=true;try{await criarRestaurante(user,(user.email||'Dono').split('@')[0],($('#nr-r').value||'').trim());view='pedidos'}catch(err){fail(err)}finally{busy=false}break}
