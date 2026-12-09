@@ -572,7 +572,7 @@ function watchRecentCanceled(err){
 function subscribe(){
   subscribed=true;
   const err=e=>{if(e&&e.code==='permission-denied')return;toast('Erro ao ler os dados. Verifique a internet.')};
-  subs.push(Dd('config/main').onSnapshot(s=>{cfg=s.exists?s.data():null;menuRev++;cfgReady=true;render()},e=>{cfgReady=true;err(e);render()}));
+  subs.push(Dd('config/main').onSnapshot(s=>{const next=s.exists?s.data():null;if(['pixKey','pixName','pixCity','name'].some(k=>cfg?.[k]!==next?.[k]))clearPixPreview();cfg=next;menuRev++;cfgReady=true;render()},e=>{cfgReady=true;err(e);render()}));
   subs.push(C('menu').onSnapshot(s=>{menu=s.docs.map(d=>({id:d.id,...d.data()})).filter(m=>m.waiterioArchived!==true).sort(menuOrder);menuRev++;render()},err));
   subs.push(C('orders').onSnapshot(s=>{orders=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.openedAt-b.openedAt);render()},err));
   watchRecentCanceled(err);
@@ -1320,6 +1320,28 @@ function paySubset(o){
   pay.sel=pay.sel.filter(k=>available.some(i=>i.k===k));
   return {available,value:pay.sel.length?Math.min(totals(o).rest,selValue(o)):totals(o).rest};
 }
+function pixPaymentPanel(show){
+  return show?'<div style="padding:8px"><button type="button" class="btn l" style="width:100%" data-a="gen-pix">Gerar Pix</button><div id="qr" class="qr" hidden></div></div>':'';
+}
+function pixPaymentAmount(o){
+  const subset=paySubset(o).value;
+  const field=dlgKind==='conta'?$('#c-v'):dlgKind==='paychoice'&&pay.alter?$('#quick-v'):null;
+  const value=field?r2(field.value):subset;
+  if(!(value>0)||value>totals(o).rest||(pay.sel.length&&Math.abs(subset-value)>0.004))return 0;
+  return value;
+}
+function clearPixPreview(){
+  const el=$('#qr');
+  if(el){el.hidden=true;delete el.dataset.code;el.replaceChildren()}
+}
+function generatePaymentPix(){
+  const o=ord(cur);
+  if(!o||!$('#qr'))return;
+  if(!cfg?.pixKey)return toast('Cadastre a chave Pix em Restaurante. Para celular, use +55, DDD e número.');
+  const v=pixPaymentAmount(o);
+  if(!(v>0))return toast('Confira o valor antes de gerar o Pix.');
+  drawQR(v);
+}
 function drawPayOverview(){
   const o=ord(cur);if(!o)return dClose();
   const tt=totals(o),{available,value}=paySubset(o);
@@ -1328,7 +1350,7 @@ function drawPayOverview(){
   const body=`<div class="pay-overview pay-original"><div class="pay-page-top"><button data-a="close" aria-label="Voltar">←</button><span style="margin-right:auto">Pagamento</span><button data-a="pay-advanced" data-focus="c-d" aria-label="Desconto">%</button></div><div class="pay-paper">
   <div class="pay-paper-top"><button type="button" class="pay-symbol" data-a="pay-select" aria-label="Selecionar todos os itens">${pay.sel.length?'✓✓':'↔'}</button><strong>${tt.rest?'Por pagar':'Conta paga'}</strong><button type="button" class="pay-symbol" data-a="${NATIVE?'copiar':'imprimir'}" aria-label="${NATIVE?'Copiar conta':'Imprimir conta'}">${NATIVE?'▣':'⎙'}</button></div>
   ${tt.rest?rows:''}
-  <button type="button" class="btn g pay-confirm" data-a="${tt.rest?'pay-choice':'finalizar'}">${tt.rest?'Pagar R$'+showPayAmount(value):'Finalizar e liberar mesa'}</button></div></div>`;
+  <button type="button" class="btn g pay-confirm" data-a="${tt.rest?'pay-choice':'finalizar'}">${tt.rest?'Pagar R$'+showPayAmount(value):'Finalizar e liberar mesa'}</button>${pixPaymentPanel(tt.rest>0)}</div></div>`;
   if(dlgKind==='payintro'&&$('#dlg')?.firstChild?.innerHTML===body)return;
   dOpen(body,'payintro',true);
 }
@@ -1342,7 +1364,7 @@ function drawPayChoice(){
   <button type="button" class="quick-line quick-alter" data-a="pay-alter">Alterar</button>
   ${pay.alter?`<div class="quick-edit"><label>Valor<input id="quick-v" type="number" step="0.01" min="0.01" inputmode="decimal" value="${esc(pay.custom??value.toFixed(2))}"></label>${isCash(m)?`<label>Recebido em dinheiro<input id="quick-r" type="number" step="0.01" inputmode="decimal" value="${esc(pay.recv||'')}"></label>`:''}<button class="lk" data-a="pay-advanced">Mais opções</button></div>`:''}
   ${isFiado(m)?`<label class="quick-edit">Nome do cliente<input id="quick-f" maxlength="40" value="${esc(pay.cli||'')}"></label>`:''}
-  <button type="button" class="btn g pay-confirm" data-a="quick-pay" ${value>0?'':'disabled'}>Pago com ${esc(m)}</button></div></div>`;
+  <button type="button" class="btn g pay-confirm" data-a="quick-pay" ${value>0?'':'disabled'}>Pago com ${esc(m)}</button>${pixPaymentPanel(m==='Pix'&&tt.rest>0)}</div></div>`;
   contaSig=paymentOrderVersion(o);
   dOpen(body,'paychoice',true);
 }
@@ -1407,7 +1429,7 @@ ${canChargeService?`<label class="ck" style="padding:6px 0"><input type="checkbo
    <div class="pays">${methods.map(m=>`<button class="btn ${pay.m===m?'on':''}" data-a="pm" data-m="${esc(m)}">${esc(m)}</button>`).join('')}</div>
    <div class="g2"><label>Valor${pay.sel.length?' (itens selecionados'+(o.service?' + serviço':'')+')':''}<input id="c-v" type="number" inputmode="decimal" step="0.01" min="0" value="${keepV&&!pay.fresh?keepV:def.toFixed(2)}"></label>${isCash(pay.m)?`<label>Recebido em dinheiro<input id="c-r" type="number" inputmode="decimal" step="0.01" min="0" value="${esc(pay.recv)}" placeholder="0,00"></label>`:isFiado(pay.m)?`<label>Nome do cliente<input id="c-f" maxlength="40" value="${esc(pay.cli)}" placeholder="quem vai pagar depois"></label>`:'<div></div>'}</div>
    <p id="c-t" class="num" style="margin:4px 0;font-weight:700"></p>
-   ${pay.m==='Pix'?(cfg.pixKey?'<div id="qr" class="qr"><p class="mut">Gerando QR Code Pix…</p></div>':'<p class="mut" style="font-size:14px">Cadastre a chave Pix na aba Restaurante para mostrar o QR Code aqui.</p>'):''}
+   ${pixPaymentPanel(pay.m==='Pix')}
    <div class="acts" style="margin-top:10px">${ppl>1?`<button class="btn l" data-a="parte">1 parte (${brl(tt.total/ppl)})</button>`:'<span></span>'}<button class="btn g" data-a="addpay">Registrar pagamento</button></div>`
   :`<div class="tot" style="color:var(--grn)"><span>Conta paga</span><span class="num">${brl(tt.paid)}</span></div><button class="btn g" style="width:100%" data-a="finalizar">Finalizar e liberar mesa</button>`}
   <div class="acts" style="margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(120px,1fr))"><button class="btn l" data-a="copiar">Copiar conta</button>${NATIVE?'':'<button class="btn l" data-a="imprimir">Imprimir</button>'}<a class="btn l" style="text-align:center;text-decoration:none;display:grid;place-items:center;color:inherit" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(recibo(o))}">WhatsApp</a></div>
@@ -1415,9 +1437,7 @@ ${canChargeService?`<label class="ck" style="padding:6px 0"><input type="checkbo
   pay.fresh=false;trocoUpd();
 }
 function selValue(o,keys=pay.sel){const s=r2(o.items.filter(i=>keys.includes(i.k)).reduce((a,i)=>a+(i.price+(i.extra||0))*i.qty,0));return o.service?r2(s*(1+serviceRate(o)/100)):s}
-let qrT=0;
-function trocoUpd(){const v=+($('#c-v')&&$('#c-v').value)||0,r=+($('#c-r')&&$('#c-r').value)||0,el=$('#c-t');if(el)el.textContent=isCash(pay.m)&&r>0?(r>=v?'Troco: '+brl(r-v):'Faltam '+brl(v-r)+' em dinheiro'):'';
-  if(pay.m==='Pix'&&cfg.pixKey&&$('#qr')){clearTimeout(qrT);qrT=setTimeout(()=>drawQR(v),250)}}
+function trocoUpd(){const v=+($('#c-v')&&$('#c-v').value)||0,r=+($('#c-r')&&$('#c-r').value)||0,el=$('#c-t');if(el)el.textContent=isCash(pay.m)&&r>0?(r>=v?'Troco: '+brl(r-v):'Faltam '+brl(v-r)+' em dinheiro'):'';}
 function paymentFor(o,request){
   const tt=totals(o),keys=request.keys;
   if(tt.rest<=0)throw new Error('A conta já está paga.');
@@ -1504,13 +1524,24 @@ function printText(txt){if(NATIVE)return toast('Para imprimir, use o SBDJ no com
 /* Pix copia e cola (BR Code estático) */
 function crc16(s){let c=0xFFFF;for(let i=0;i<s.length;i++){c^=s.charCodeAt(i)<<8;for(let j=0;j<8;j++)c=c&0x8000?((c<<1)^0x1021)&0xFFFF:(c<<1)&0xFFFF}return c.toString(16).toUpperCase().padStart(4,'0')}
 const ascii=s=>norm(s).toUpperCase().replace(/[^A-Z0-9 ]/g,'').trim();
-function pixKeyNorm(k){k=String(k||'').trim();if(k.includes('@'))return k;if(/^\+/.test(k))return '+'+k.replace(/\D/g,'');if(/^[0-9.\-\/ ()]+$/.test(k))return k.replace(/\D/g,'');return k}
+function pixKeyNorm(k){
+  k=String(k||'').trim();
+  if(/^\+?[0-9.\-/ ()]+$/.test(k)){
+    const d=k.replace(/\D/g,'');
+    if(k.startsWith('+')||/^55\d{10,11}$/.test(d))return '+'+d;
+    if(d.length===10||(/^\(\d{2}\)/.test(k)&&d.length===11))return '+55'+d;
+    return d;
+  }
+  return k;
+}
 function pixCode(v){const f=(id,x)=>id+String(x.length).padStart(2,'0')+x;
-  const p=f('00','01')+f('26',f('00','br.gov.bcb.pix')+f('01',pixKeyNorm(cfg.pixKey)))+f('52','0000')+f('53','986')+(v>0?f('54',v.toFixed(2)):'')+f('58','BR')+f('59',(ascii(cfg.pixName||cfg.name)||'BAR').slice(0,25))+f('60',(ascii(cfg.pixCity)||'BRASIL').slice(0,15))+f('62',f('05','***'))+'6304';
+  const key=pixKeyNorm(cfg.pixKey);
+  if(!(v>0)||!Number.isFinite(v)||key.length>77||!(/^(?:\+[1-9]\d{7,14}|\d{11}|\d{14}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[^\s@\x80-\uFFFF]+@[^\s@\x80-\uFFFF]+\.[^\s@\x80-\uFFFF]+)$/i.test(key)))throw new Error('Chave ou valor inválido.');
+  const p=f('00','01')+f('26',f('00','br.gov.bcb.pix')+f('01',key))+f('52','0000')+f('53','986')+f('54',v.toFixed(2))+f('58','BR')+f('59',(ascii(cfg.pixName||cfg.name)||'BAR').slice(0,25))+f('60',(ascii(cfg.pixCity)||'BRASIL').slice(0,15))+f('62',f('05','***'))+'6304';
   return p+crc16(p)}
-function drawQR(v){const el=$('#qr');if(!el)return;try{const code=pixCode(r2(v)),qr=window.qrcode(0,'M');qr.addData(code);qr.make();
+function drawQR(v){const el=$('#qr');if(!el)return;delete el.dataset.code;el.hidden=false;try{const code=pixCode(r2(v)),qr=window.qrcode(0,'M');qr.addData(code);qr.make();
   el.innerHTML=qr.createSvgTag(4,2)+`<p class="mut" style="margin:4px 0">Pix de ${brl(v)} para ${esc(cfg.pixName||cfg.name)}</p><button class="btn l" data-a="cpix">Copiar Pix copia e cola</button>`;el.dataset.code=code}
-  catch(e){el.textContent='Não consegui gerar o QR Code agora.'}}
+  catch(e){el.textContent='Não consegui gerar o QR Code. Confira a chave Pix em Restaurante.'}}
 
 /* ---------- cozinha ---------- */
 function vCozinha(){
@@ -1866,7 +1897,10 @@ document.addEventListener('click',async e=>{
   case'imprimir':{const o=ord(cur);if(o)printText(recibo(o));break}
   case'print-test':printText((cfg.name||'SBDJ')+'\nTeste de impressão SBDJ');break;
   case'print-order':{const o=orders.find(x=>x.id===d.id);if(o){if(NATIVE)copy(recibo(o),'Conta copiada');else printText(recibo(o));}break}
-  case'cpix':{const el=$('#qr');if(el&&el.dataset.code)copy(el.dataset.code,'Pix copia e cola copiado');break}
+  case'gen-pix':generatePaymentPix();break;
+  case'cpix':{const o=ord(cur),code=$('#qr')?.dataset.code;if(!o||!code)break;try{
+    if(pixCode(pixPaymentAmount(o))===code){copy(code,'Pix copia e cola copiado');break}
+  }catch(_){}clearPixPreview();toast('A cobrança mudou. Gere o Pix novamente.');break}
   case'kf':kdsF=d.k;LS.set('sndj-kds',kdsF);vCozinha();break;
   case'tk':try{if(d.s==='done')await w(Dd('tickets/'+d.id).delete());else await w(Dd('tickets/'+d.id).update({status:d.s,[d.s+'At']:Date.now()}))}catch(err){fail(err)}break;
   case'tkprt':{const k=tickets.find(x=>x.id===d.id);if(k)printText([lbl(k.table).toUpperCase(),`${hhmm(k.at)} · ${k.waiter||''} · ${DEST[k.dest]||''}`,'------------------------',...(k.items||[]).slice().sort((a,b)=>(a.course||1)-(b.course||1)).map(i=>`${i.qty} ${i.course?(courses[i.course]||'')+' · ':''}${i.name}${i.note?'\n   > '+i.note:''}`)].join('\n'));break}
@@ -1894,9 +1928,9 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('input',e=>{const id=e.target.id;
   if(id==='busca'){q=e.target.value;fillMenu()}
-  else if(id==='c-v'||id==='c-r'){if(id==='c-r')pay.recv=e.target.value;trocoUpd()}
+  else if(id==='c-v'||id==='c-r'){if(id==='c-r')pay.recv=e.target.value;else clearPixPreview();trocoUpd()}
   else if(id==='c-f'||id==='quick-f')pay.cli=e.target.value;
-  else if(id==='quick-v')pay.custom=e.target.value;
+  else if(id==='quick-v'){pay.custom=e.target.value;clearPixPreview()}
   else if(id==='quick-r')pay.recv=e.target.value});
 document.addEventListener('change',async e=>{const id=e.target.id,o=dlgKind==='conta'&&ord(cur);
   try{
