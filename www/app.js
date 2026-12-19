@@ -267,7 +267,12 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
 .quick-methods button.on{border-bottom-color:var(--blue);background:#e3f0f8}
 .pay-choice .pay-paper{margin-top:36px}
 .pay-choice .pay-page-top{background:#3f92d2}
-.pay-partial-btn{font-size:15px!important;font-weight:700;border:1px solid rgba(255,255,255,.7);border-radius:10px;padding:4px 12px;min-width:auto!important;white-space:nowrap}
+.pay-overview .pay-row.paid{color:#9aa0a6}
+.pay-overview .pay-row.paid span:first-child{color:#1a7f37}
+.pay-overview .pay-row.paid .pago-badge{color:#1a7f37;font-style:normal;font-weight:700;text-decoration:none;margin-left:6px;font-size:14px}
+.pay-overview .pay-row.paid s{text-decoration:line-through}
+.pay-overview .pay-row.pay-parcial-line{color:#1a7f37;font-weight:700;background:#eef7ee}
+.pay-overview .pay-partial-line-btn{width:100%;border-top:1px solid var(--line)}
 .pay-choice .pay-order-title{flex:1;text-align:center;min-width:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
 .pay-pix-panel{padding:8px;background:#fff}
 .pay-pix-panel>button{width:100%;min-height:44px;text-transform:uppercase}
@@ -850,7 +855,7 @@ function vPedidos(){
   renderDrafts();
   const shown=displayOrders(orders,visibleCanceledOrders());
   $('#ocs').innerHTML=shown.length?shown.map(o=>{if(o.closeStatus==='canceled')return canceledCard(o);const tt=totals(o),rd=tickets.filter(k=>k.order===o.id&&k.status==='ready').length;
-    return `<article class="oc"><div class="hc"><button class="tt" data-a="abrir" data-t="${esc(o.table)}">${esc(lbl(o.table))}${rd?`<span class="bd">${rd} pronto${rd>1?'s':''}</span>`:''}${tt.paid>0?'<span class="bd y">pagando</span>':''}</button><button class="dots" data-a="dots" data-t="${esc(o.table)}" aria-label="Mais opções">⋮</button></div>
+    return `<article class="oc"><div class="hc"><button class="tt" data-a="abrir" data-t="${esc(o.table)}">${esc(lbl(o.table))}${rd?`<span class="bd">${rd} pronto${rd>1?'s':''}</span>`:''}${tt.paid>0?`<span class="bd y">${tt.rest>0.004?'parcial':'pago'}</span>`:''}</button><button class="dots" data-a="dots" data-t="${esc(o.table)}" aria-label="Mais opções">⋮</button></div>
     <button class="cb" data-a="abrir" data-t="${esc(o.table)}"><span class="ago">${ago(o.openedAt)}</span><div class="its">${aggregate(o.items).map(i=>`<div>${i.qty} ${esc(i.name)}${i.note?`<small>${esc(i.note)}</small>`:''}</div>`).join('')}</div><div class="ft"><span>${esc(o.waiter||'')}</span><span class="num">${brl(tt.total)}</span></div></button>
     <button class="pg" data-a="pagar" data-t="${esc(o.table)}">Pagamento</button></article>`}).join(''):'<p class="empty">Nenhum pedido aberto. Toque em NOVO PEDIDO para começar.</p>';
 }
@@ -1152,7 +1157,7 @@ function fillCom(){
   let h=compact?tableInfo+'<div class="lst">':`<h2>Comanda</h2><div class="mut" style="font-size:14px">${o?`Aberta às ${hhmm(o.openedAt)} por ${esc(o.waiter)} · ${mins(o.openedAt)}`:'Pedido novo'}</div><div class="lst">`;
   if(c.length&&compact)h+='<div class="draft-lines">'+c.map(orderDraftRow).join('')+'</div>';
   if(c.length&&!compact)h+='<div class="sec">A enviar</div>'+c.map((i,ix)=>`<div class="row"><div class="qty"><button data-a="menos" data-i="${ix}" aria-label="Menos">−</button><button data-a="mais" data-i="${ix}" aria-label="Mais">+</button></div><div><b>${i.qty} ${esc(i.name)}</b>${ex(i)}<button class="lk" data-a="obs" data-i="${ix}">${i.note||i.extra?'Editar observação':'+ Observação'}</button></div><span class="num">${brl((i.price+(i.extra||0))*i.qty)}</span></div>`).join('');
-  if(o)h+='<div class="sec">Já enviados</div>'+o.items.map(i=>`<div class="row"><span class="q">${i.qty}</span><div>${esc(i.name)} ${i.course?'<span class="draft-course">'+(courses[i.course]||'')+'</span> ':''}${itemSt(i)}${pk.has(i.k)?' <span class="st ready">pago</span>':''}${ex(i)}</div><button class="x num" data-a="rmv" data-k="${esc(i.k)}" title="Cancelar item">${brl((i.price+(i.extra||0))*i.qty)}</button></div>`).join('');
+  if(o)h+=''+o.items.map(i=>`<div class="row"><span class="q">${i.qty}</span><div>${esc(i.name)} ${i.course?'<span class="draft-course">'+(courses[i.course]||'')+'</span> ':''}${itemSt(i)}${pk.has(i.k)?' <span class="st ready">pago</span>':''}${ex(i)}</div><button class="x num" data-a="rmv" data-k="${esc(i.k)}" title="Cancelar item">${brl((i.price+(i.extra||0))*i.qty)}</button></div>`).join('');
   if(!compact&&!o&&!c.length)h+='<p class="mut">Toque nos itens do menu para montar o pedido.</p>';
   h+='</div>';
   if(o)h+=`<div class="ln"><span>Subtotal</span><span class="num">${brl(tt.sub)}</span></div>${tt.svc?`<div class="ln"><span>Serviço ${esc(serviceRate(o))}%</span><span class="num">${brl(tt.svc)}</span></div>`:''}${tt.paid?`<div class="ln"><span>Já pago</span><span class="num">${brl(tt.paid)}</span></div>`:''}<div class="tot"><span>Total</span><span class="num">${brl(tt.total)}</span></div>`;
@@ -1375,11 +1380,19 @@ function drawPayOverview(){
   const o=ord(cur);if(!o)return dClose();
   const tt=totals(o),{available,value}=paySubset(o);
   const showPayAmount=n=>r2(n).toFixed(2);
-  const rows=available.map(i=>`<button type="button" class="pay-row ${pay.sel.includes(i.k)?'on':''}" data-a="pay-item" data-k="${esc(i.k)}" aria-pressed="${pay.sel.includes(i.k)}"><span>${pay.sel.includes(i.k)?'✓':esc(i.qty)}</span><span>${esc(i.name)}</span><span class="num">${esc(showPayAmount((i.price+(i.extra||0))*i.qty))}</span></button>`).join('');
-  const body=`<div class="pay-overview pay-original" data-payment-layout="${compactPaymentLayout}"><div class="pay-page-top"><button data-a="close" aria-label="Voltar">←</button><span style="margin-right:auto">Pagamento</span><button class="pay-partial-btn" data-a="pay-advanced" data-focus="c-v" aria-label="Pagamento parcial">Parcial</button><button data-a="pay-advanced" data-focus="c-d" aria-label="Desconto">%</button></div><div class="pay-paper">
+  const pk=paidKeys(o);
+  const linhaItem=i=>{
+    const amount=showPayAmount((i.price+(i.extra||0))*i.qty);
+    if(pk.has(i.k))return `<div class="pay-row paid"><span>✓</span><span class="pay-item-name"><s>${esc(i.qty)} ${esc(i.name)}</s> <em class="pago-badge">pago</em></span><span class="num"><s>${esc(amount)}</s></span></div>`;
+    const sel=pay.sel.includes(i.k);
+    return `<button type="button" class="pay-row ${sel?'on':''}" data-a="pay-item" data-k="${esc(i.k)}" aria-pressed="${sel}"><span>${sel?'✓':esc(i.qty)}</span><span class="pay-item-name">${esc(i.name)}</span><span class="num">${esc(amount)}</span></button>`;
+  };
+  const rows=o.items.map(linhaItem).join('');
+  const pagoParcial=tt.paid>0.004&&tt.rest>0.004?`<div class="pay-row pay-parcial-line"><span>✓</span><span>Pago parcial</span><span class="num">−${showPayAmount(tt.paid)}</span></div>`:'';
+  const body=`<div class="pay-overview pay-original" data-payment-layout="${compactPaymentLayout}"><div class="pay-page-top"><button data-a="close" aria-label="Voltar">←</button><span style="margin-right:auto">Pagamento</span><button data-a="pay-advanced" data-focus="c-d" aria-label="Desconto">%</button></div><div class="pay-paper">
   <div class="pay-paper-top"><button type="button" class="pay-symbol" data-a="pay-select" aria-label="Selecionar todos os itens">${pay.sel.length?'✓✓':'↔'}</button><strong>${tt.rest?'Por pagar':'Conta paga'}</strong><button type="button" class="pay-symbol" data-a="${NATIVE?'copiar':'imprimir'}" aria-label="${NATIVE?'Copiar conta':'Imprimir conta'}">${NATIVE?'▣':'⎙'}</button></div>
-  ${tt.rest?rows:''}
-  <button type="button" class="btn g pay-confirm" data-a="${tt.rest?'pay-choice':'finalizar'}">${tt.rest?'Pagar R$'+showPayAmount(value):'Finalizar e liberar mesa'}</button>${pixPaymentPanel(tt.rest>0)}</div></div>`;
+  ${rows}${pagoParcial}
+  <button type="button" class="btn g pay-confirm" data-a="${tt.rest?'pay-choice':'finalizar'}">${tt.rest?'Pagar R$'+showPayAmount(value):'Finalizar e liberar mesa'}</button>${tt.rest?`<button type="button" class="btn l pay-partial-line-btn" data-a="pay-advanced" data-focus="c-v">Pagar parcial</button>`:''}${pixPaymentPanel(tt.rest>0)}</div></div>`;
   if(dlgKind==='payintro'&&$('#dlg')?.firstChild?.innerHTML===body)return;
   dOpen(body,'payintro',true);
 }
