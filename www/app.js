@@ -671,6 +671,7 @@ function render(){
   if(dlgKind==='payintro')drawPayOverview();
   if(dlgKind==='paychoice'){const o=ord(cur);const sig=o?paymentOrderVersion(o):'';if(sig!==contaSig){if(!o)dClose();else{pay.custom=undefined;drawPayChoice()}}}
   if(dlgKind==='conta'){const o=ord(cur);const sig=o?paymentOrderVersion(o):'';if(sig!==contaSig){if(!o)dClose();else drawConta()}}
+  if(dlgKind==='paypartial'){const o=ord(cur);if(!o)dClose();else{const sig=paymentOrderVersion(o);if(sig!==contaSig){contaSig=sig;ppHint()}}}
 }
 
 /* ---------- entrar / criar conta ---------- */
@@ -1348,6 +1349,27 @@ function paymentBackFromAdvanced(){
   }else if(pay.advancedFrom==='payintro')drawPayOverview();
   else dClose();
 }
+function drawPartial(){
+  const o=ord(cur);if(!o)return dClose();
+  contaSig=paymentOrderVersion(o);
+  const tt=totals(o),ppl=Math.max(1,+o.people||1);
+  const def=pay.custom!=null&&pay.custom!==''?esc(pay.custom):'';
+  dOpen(`<div class="pay-overview pay-choice"><div class="pay-page-top"><button type="button" data-a="pay-back" aria-label="Voltar">←</button><span class="pay-order-title">Pagar parcial · ${esc(lbl(cur))}</span></div>
+  <div class="pay-paper">
+  <div class="quick-line"><span>Falta pagar</span><strong>${brl(tt.rest)}</strong></div>
+  <div class="g2" style="margin-top:10px"><label>Valor (R$)<input id="pp-v" type="number" inputmode="decimal" step="0.01" min="0.01" value="${def}" placeholder="0,00"></label><label>Dividir por (pessoas)<input id="pp-p" type="number" min="1" max="50" value="${ppl}"></label></div>
+  <p id="pp-h" class="mut" style="margin:8px 0 0;min-height:18px"></p>
+  <button type="button" class="btn g pay-confirm" data-a="pp-go" style="margin-top:12px">Continuar</button></div></div>`,'paypartial',true);
+  ppHint();
+  const f=$('#pp-v');if(f){f.focus();f.select&&f.select();}
+}
+function ppHint(){
+  const o=ord(cur),el=$('#pp-h');if(!o||!el)return;
+  const tt=totals(o),ppl=Math.max(1,Math.round(+($('#pp-p')?.value)||1)),v=+($('#pp-v')?.value)||0;
+  let msg=ppl>1?`${ppl} pessoas: ${brl(r2(tt.rest/ppl))} cada`:'';
+  if(v>tt.rest+0.004)msg='Esse valor paga a conta toda.';
+  el.textContent=msg;
+}
 function paySubset(o){
   const marked=paidKeys(o);
   const available=o.items.filter(i=>!marked.has(i.k));
@@ -1392,7 +1414,7 @@ function drawPayOverview(){
   const body=`<div class="pay-overview pay-original" data-payment-layout="${compactPaymentLayout}"><div class="pay-page-top"><button data-a="close" aria-label="Voltar">←</button><span style="margin-right:auto">Pagamento</span><button data-a="pay-advanced" data-focus="c-d" aria-label="Desconto">%</button></div><div class="pay-paper">
   <div class="pay-paper-top"><button type="button" class="pay-symbol" data-a="pay-select" aria-label="Selecionar todos os itens">${pay.sel.length?'✓✓':'↔'}</button><strong>${tt.rest?'Por pagar':'Conta paga'}</strong><button type="button" class="pay-symbol" data-a="${NATIVE?'copiar':'imprimir'}" aria-label="${NATIVE?'Copiar conta':'Imprimir conta'}">${NATIVE?'▣':'⎙'}</button></div>
   ${rows}${pagoParcial}
-  <button type="button" class="btn g pay-confirm" data-a="${tt.rest?'pay-choice':'finalizar'}">${tt.rest?'Pagar R$'+showPayAmount(value):'Finalizar e liberar mesa'}</button>${tt.rest?`<button type="button" class="btn l pay-partial-line-btn" data-a="pay-advanced" data-focus="c-v">Pagar parcial</button>`:''}${pixPaymentPanel(tt.rest>0)}</div></div>`;
+  <button type="button" class="btn g pay-confirm" data-a="${tt.rest?'pay-choice':'finalizar'}">${tt.rest?'Pagar R$'+showPayAmount(value):'Finalizar e liberar mesa'}</button>${tt.rest?`<button type="button" class="btn l pay-partial-line-btn" data-a="pay-partial">Pagar parcial</button>`:''}${pixPaymentPanel(tt.rest>0)}</div></div>`;
   if(dlgKind==='payintro'&&$('#dlg')?.firstChild?.innerHTML===body)return;
   dOpen(body,'payintro',true);
 }
@@ -2245,6 +2267,8 @@ document.addEventListener('click',async e=>{
   case'pay-item':{const i=pay.sel.indexOf(d.k);if(i>=0)pay.sel.splice(i,1);else pay.sel.push(d.k);drawPayOverview();break}
   case'pay-select':{const o=ord(cur);if(o){const {available}=paySubset(o);pay.sel=pay.sel.length?[]:available.map(i=>i.k);drawPayOverview()}break}
   case'pay-back':drawPayOverview();break;
+  case'pay-partial':pay.custom=undefined;drawPartial();break;
+  case'pp-go':{const o=ord(cur);if(!o)break;const tt=totals(o);let v=r2($('#pp-v')?.value);if(!(v>0)){toast('Digite o valor do parcial');$('#pp-v')?.focus();break}if(v>tt.rest)v=tt.rest;pay.alter=true;pay.custom=v.toFixed(2);pay.sel=[];drawPayChoice();break}
   case'pay-choice':pay.alter=false;pay.custom=undefined;drawPayChoice();break;
   case'quick-method':pay.m=d.m;drawPayChoice();break;
   case'pay-alter':pay.alter=!pay.alter;drawPayChoice();if(pay.alter)$('#quick-v')?.focus();break;
@@ -2299,7 +2323,9 @@ document.addEventListener('input',e=>{const id=e.target.id;
   else if(id==='c-v'||id==='c-r'){if(id==='c-r')pay.recv=e.target.value;else clearPixPreview();trocoUpd()}
   else if(id==='c-f'||id==='quick-f')pay.cli=e.target.value;
   else if(id==='quick-v'){pay.custom=e.target.value;clearPixPreview()}
-  else if(id==='quick-r')pay.recv=e.target.value});
+  else if(id==='quick-r')pay.recv=e.target.value
+  else if(id==='pp-p'){const o=ord(cur);if(o){const tt=totals(o),ppl=Math.max(1,Math.round(+e.target.value||1)),f=$('#pp-v');if(f&&ppl>1)f.value=r2(tt.rest/ppl).toFixed(2)}ppHint()}
+  else if(id==='pp-v')ppHint()});
 document.addEventListener('change',async e=>{const id=e.target.id,o=dlgKind==='conta'&&ord(cur);
   try{
     if(id==='c-s'&&o)await w(Dd('orders/'+o.id).update({service:e.target.checked}));
