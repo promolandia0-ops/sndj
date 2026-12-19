@@ -267,6 +267,7 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
 .quick-methods button.on{border-bottom-color:var(--blue);background:#e3f0f8}
 .pay-choice .pay-paper{margin-top:36px}
 .pay-choice .pay-page-top{background:#3f92d2}
+.pay-partial-btn{font-size:15px!important;font-weight:700;border:1px solid rgba(255,255,255,.7);border-radius:10px;padding:4px 12px;min-width:auto!important;white-space:nowrap}
 .pay-choice .pay-order-title{flex:1;text-align:center;min-width:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
 .pay-pix-panel{padding:8px;background:#fff}
 .pay-pix-panel>button{width:100%;min-height:44px;text-transform:uppercase}
@@ -1334,7 +1335,7 @@ function dlgConta(){pay={m:payModes()[0],sel:[],recv:'',cli:'',fresh:true};conta
 function paymentPageAdvanced(focus){
   pay.advancedFrom=dlgKind==='paychoice'?'paychoice':dlgKind==='payintro'?'payintro':pay.advancedFrom;
   drawConta();
-  if(focus)$('#'+focus)?.focus();
+  if(focus){const el=$('#'+focus);el?.focus();if(el&&el.select)el.select();}
 }
 function paymentBackFromAdvanced(){
   if(pay.advancedFrom==='paychoice'){
@@ -1375,7 +1376,7 @@ function drawPayOverview(){
   const tt=totals(o),{available,value}=paySubset(o);
   const showPayAmount=n=>r2(n).toFixed(2);
   const rows=available.map(i=>`<button type="button" class="pay-row ${pay.sel.includes(i.k)?'on':''}" data-a="pay-item" data-k="${esc(i.k)}" aria-pressed="${pay.sel.includes(i.k)}"><span>${pay.sel.includes(i.k)?'✓':esc(i.qty)}</span><span>${esc(i.name)}</span><span class="num">${esc(showPayAmount((i.price+(i.extra||0))*i.qty))}</span></button>`).join('');
-  const body=`<div class="pay-overview pay-original" data-payment-layout="${compactPaymentLayout}"><div class="pay-page-top"><button data-a="close" aria-label="Voltar">←</button><span style="margin-right:auto">Pagamento</span><button data-a="pay-advanced" data-focus="c-d" aria-label="Desconto">%</button></div><div class="pay-paper">
+  const body=`<div class="pay-overview pay-original" data-payment-layout="${compactPaymentLayout}"><div class="pay-page-top"><button data-a="close" aria-label="Voltar">←</button><span style="margin-right:auto">Pagamento</span><button class="pay-partial-btn" data-a="pay-advanced" data-focus="c-v" aria-label="Pagamento parcial">Parcial</button><button data-a="pay-advanced" data-focus="c-d" aria-label="Desconto">%</button></div><div class="pay-paper">
   <div class="pay-paper-top"><button type="button" class="pay-symbol" data-a="pay-select" aria-label="Selecionar todos os itens">${pay.sel.length?'✓✓':'↔'}</button><strong>${tt.rest?'Por pagar':'Conta paga'}</strong><button type="button" class="pay-symbol" data-a="${NATIVE?'copiar':'imprimir'}" aria-label="${NATIVE?'Copiar conta':'Imprimir conta'}">${NATIVE?'▣':'⎙'}</button></div>
   ${tt.rest?rows:''}
   <button type="button" class="btn g pay-confirm" data-a="${tt.rest?'pay-choice':'finalizar'}">${tt.rest?'Pagar R$'+showPayAmount(value):'Finalizar e liberar mesa'}</button>${pixPaymentPanel(tt.rest>0)}</div></div>`;
@@ -1389,7 +1390,7 @@ function drawPayChoice(){
   const body=`<div class="pay-overview pay-choice" data-payment-layout="${compactPaymentLayout}"><div class="pay-page-top"><button type="button" data-a="pay-back" aria-label="Voltar para Por pagar">←</button><span class="pay-order-title">Pagar pedido para ${esc(isNewOrder(o.table)?orderLabel(o.table,o.handoff):o.table)}</span></div>
   <div class="quick-methods" aria-label="Métodos de pagamento">${methods.map(x=>`<button type="button" class="${x===m?'on':''}" data-a="quick-method" data-m="${esc(x)}" aria-pressed="${x===m}">${esc(x)}</button>`).join('')}</div>
   <div class="pay-paper"><div class="quick-line"><span>Pago</span><strong>${brl(tt.paid)}</strong></div><div class="quick-line"><span>Montante devido</span><strong>${brl(value)}</strong></div>
-  <button type="button" class="quick-line quick-alter" data-a="pay-alter">Alterar</button>
+  <button type="button" class="quick-line quick-alter" data-a="pay-alter">Pagar parcial</button>
   ${pay.alter?`<div class="quick-edit"><label>Valor<input id="quick-v" type="number" step="0.01" min="0.01" inputmode="decimal" value="${esc(pay.custom??value.toFixed(2))}"></label>${isCash(m)?`<label>Recebido em dinheiro<input id="quick-r" type="number" step="0.01" inputmode="decimal" value="${esc(pay.recv||'')}"></label>`:''}<button class="lk" data-a="pay-advanced">Mais opções</button></div>`:''}
   ${isFiado(m)?`<label class="quick-edit">Nome do cliente<input id="quick-f" maxlength="40" value="${esc(pay.cli||'')}"></label>`:''}
   <button type="button" class="btn g pay-confirm" data-a="quick-pay" ${value>0?'':'disabled'}>Pago com ${esc(m)}</button>${pixPaymentPanel(m==='Pix'&&tt.rest>0)}</div></div>`;
@@ -1467,7 +1468,14 @@ ${canChargeService?`<label class="ck" style="padding:6px 0"><input type="checkbo
   pay.fresh=false;trocoUpd();
 }
 function selValue(o,keys=pay.sel){const s=r2(o.items.filter(i=>keys.includes(i.k)).reduce((a,i)=>a+(i.price+(i.extra||0))*i.qty,0));return o.service?r2(s*(1+serviceRate(o)/100)):s}
-function trocoUpd(){const v=+($('#c-v')&&$('#c-v').value)||0,r=+($('#c-r')&&$('#c-r').value)||0,el=$('#c-t');if(el)el.textContent=isCash(pay.m)&&r>0?(r>=v?'Troco: '+brl(r-v):'Faltam '+brl(v-r)+' em dinheiro'):'';}
+function trocoUpd(){
+  const o=ord(cur),rest=o?totals(o).rest:0;
+  const v=+($('#c-v')&&$('#c-v').value)||0,r=+($('#c-r')&&$('#c-r').value)||0,el=$('#c-t');if(!el)return;
+  let msg='';
+  if(isCash(pay.m)&&r>0)msg=r>=v?'Troco: '+brl(r-v):'Faltam '+brl(v-r)+' em dinheiro';
+  if(v>rest+0.004){msg=(msg?msg+' · ':'')+'Pagou a mais: troco '+brl(r2(v-rest));}
+  el.textContent=msg;
+}
 function paymentFor(o,request){
   const tt=totals(o),keys=request.keys;
   if(tt.rest<=0)throw new Error('A conta já está paga.');
@@ -1477,12 +1485,14 @@ function paymentFor(o,request){
     const exact=Math.min(tt.rest,selValue(o,keys));
     if(Math.abs(request.v-exact)>0.004)throw new Error('Para marcar os itens como pagos, registre '+brl(exact)+'.');
   }
-  if(request.v>tt.rest)throw new Error('O saldo mudou. Confira o valor antes de cobrar.');
   if(request.received<request.v)throw new Error('Recebido menor que o valor.');
-  const p={id:request.id,m:request.method,v:request.v,at:request.now,by:request.by};
+  // Pagou a mais (ex.: conta 330, pagou 335): fecha o que falta e o excedente vira troco/sobra.
+  const vAplic=keys.length?request.v:Math.min(request.v,tt.rest);
+  const p={id:request.id,m:request.method,v:vAplic,at:request.now,by:request.by};
   if(keys.length)p.keys=keys;
   if(request.client)p.cli=request.client;
-  if(isCash(request.method)&&request.received>request.v)p.troco=r2(request.received-request.v);
+  const troco=r2(request.received-vAplic);
+  if(troco>0)p.troco=troco;
   return p;
 }
 function paymentError(err){if(err?.code==='unavailable'||!navigator.onLine)toast('Sem conexão. Nenhum pagamento foi confirmado.');else if(!err?.code&&err?.message)toast(err.message);else fail(err)}
